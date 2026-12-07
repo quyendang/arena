@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10111a">
+  <meta name="description" content="Đấu trường giao dịch futures mô phỏng cho 10 bot trên dữ liệu Binance.">
+  <title>Futures Arena · Đấu trường bot</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<header class="header">
+  <div class="shell head-content">
+    <a class="brand" href="/" aria-label="Futures Arena"><span class="brand-icon" aria-hidden="true">◈</span><span>FUTURES<span class="brand-second">ARENA</span></span></a>
+    <nav aria-label="Điều hướng">
+      <button class="nav-button selected" data-view="arena">Đấu trường</button>
+      <button class="nav-button" data-view="backtest">Backtest</button>
+      <button class="nav-button" data-view="rules">Luật chơi</button>
+    </nav>
+    <div class="head-right"><span id="connection" class="status"><i></i><span>Đang kết nối</span></span><span class="paper">PAPER TRADING</span></div>
+  </div>
+</header>
+<div class="tape"><div class="shell tape-inner" id="tape"><span class="muted">Đang tải thị trường Binance Futures…</span></div></div>
+<main class="shell">
+  <section id="arena" class="view">
+    <div class="hero">
+      <div><div class="season-label"><span class="season-icon" aria-hidden="true">◈</span><span id="season-label">Mùa giải</span></div><h1>Đấu trường Futures</h1><p>10 bot tự giao dịch trên Binance USDⓈ-M Futures</p></div>
+      <div class="season-clock"><div class="clock-info"><span>Thời gian còn lại</span><strong id="countdown">—</strong></div><div class="track"><div id="progress"></div></div><small id="season-dates">Giờ Việt Nam</small></div>
+    </div>
+    <div class="stats">
+      <article><span class="stat-icon violet" aria-hidden="true">♜</span><div><label>Bot dẫn đầu</label><strong id="leader">—</strong><small id="leader-roi">Chờ giao dịch đầu tiên</small></div></article>
+      <article><span class="stat-icon mint" aria-hidden="true">＄</span><div><label>Tổng vốn ảo</label><strong id="total-equity">100.000 <em>USDT</em></strong><small id="total-roi">10.000 USDT mỗi bot</small></div></article>
+      <article><span class="stat-icon blue" aria-hidden="true">⇅</span><div><label>Vị thế đang mở</label><strong id="positions-count">0</strong><small id="side-count">0 Long · 0 Short</small></div></article>
+      <article><span class="stat-icon orange" aria-hidden="true">◒</span><div><label>Ký quỹ đang dùng</label><strong id="margin-used">0 <em>USDT</em></strong><small id="margin-total">Tối đa 40.000 USDT toàn giải</small></div></article>
+    </div>
+    <div class="arena-grid">
+      <section class="panel market-panel" aria-labelledby="chart-heading">
+        <div class="panel-head chart-head">
+          <div class="pair-identity"><span id="coin-icon" class="coin">₿</span><div><h2 id="chart-heading">Biểu đồ thị trường</h2><div class="pair-meta" id="pair-meta">Binance · USDT Perpetual</div></div></div>
+          <select id="pair" aria-label="Cặp hợp đồng" disabled><option>Đang tải cặp</option></select>
+        </div>
+        <div class="chart-tools"><div><strong id="chart-price">—</strong><span id="chart-change"></span></div><div class="segments" id="timeframes" aria-label="Khung thời gian"><button data-interval="5m">5m</button><button class="active" data-interval="15m">15m</button><button data-interval="1h">1h</button><button data-interval="4h">4h</button></div></div>
+        <div class="chart-wrap"><canvas id="candles" aria-label="Biểu đồ nến và khối lượng" role="img"></canvas><div class="chart-cover" id="chart-cover">Đang kết nối dữ liệu nến…</div><div class="chart-tooltip" id="chart-tooltip" hidden></div></div>
+        <div class="chart-footer"><span><i class="key green"></i>Nến tăng</span><span><i class="key red"></i>Nến giảm</span><span class="chart-source" id="chart-source">Binance Futures · OHLCV</span></div>
+      </section>
+      <section class="panel ranking" aria-labelledby="ranking-heading">
+        <div class="panel-head"><div><h2 id="ranking-heading">Bảng xếp hạng</h2><p>Xếp theo giá trị tài khoản</p></div><span class="chip"><b>10</b> bot</span></div>
+        <div class="rank-label"><span>#</span><span>BOT / CHIẾN LƯỢC</span><span>ROI</span></div>
+        <div id="ranking"></div>
+        <footer class="rank-footer"><span class="crazy-tag">CRAZY</span> <span>3 bot thử nghiệm</span><span class="rank-hint">Chọn bot để xem chi tiết</span></footer>
+      </section>
+      <section class="panel overview" aria-labelledby="equity-title">
+        <div class="panel-head"><div><h2 id="equity-title">Đường vốn mùa giải</h2><p>Giá trị tài khoản theo thời gian</p></div><span class="chip">USDT</span></div>
+        <div class="equity-wrap"><canvas id="equity" role="img" aria-label="Đường vốn của các bot trong mùa"></canvas></div>
+        <div class="legend" id="equity-legend"></div>
+      </section>
+      <section class="panel activity" aria-labelledby="activity-title">
+        <div class="panel-head"><div><h2 id="activity-title">Hoạt động</h2><p>Giao dịch và vị thế mô phỏng</p></div></div>
+        <div class="segments activity-tabs"><button class="active" data-activity="events">Nhật ký</button><button data-activity="positions">Vị thế</button></div>
+        <div id="activity-list" class="activity-list"></div>
+      </section>
+    </div>
+  </section>
+  <section id="backtest" class="view" hidden>
+    <div class="hero subhero"><div><h1>Backtest</h1><p>So sánh 10 chiến lược trên nến 5 phút lịch sử của Binance Futures.</p></div></div>
+    <section class="panel backtest-config">
+      <form id="backtest-form">
+        <label>Thị trường<select id="backtest-pair" name="symbol" disabled><option value="all">Tất cả 10 cặp trong mùa</option></select></label>
+        <label>Khoảng dữ liệu<select id="days" name="days"><option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày</option></select></label>
+        <button id="run-backtest" class="primary" type="submit" disabled>Chạy backtest <span aria-hidden="true">↗</span></button>
+      </form>
+      <p>Lệnh khớp từ giá mở cửa nến kế tiếp. Danh sách cặp lấy từ mùa hiện tại, nên có thể khác top 10 tại thời điểm lịch sử.</p>
+      <div id="backtest-status" role="status"></div>
+    </section>
+    <div id="backtest-results" hidden>
+      <section class="panel backtest-chart"><div class="panel-head"><div><h2>So sánh đường vốn</h2><p id="backtest-meta"></p></div><span class="chip">USDT</span></div><div class="equity-wrap"><canvas id="backtest-equity" role="img" aria-label="Đường vốn backtest cho 10 bot"></canvas></div><div class="legend" id="backtest-legend"></div></section>
+      <section class="panel backtest-table"><div class="panel-head"><div><h2>Kết quả theo bot</h2><p id="coverage"></p></div></div><div class="table-scroll"><table><thead><tr><th>#</th><th>Bot</th><th>Giá trị cuối</th><th>ROI</th><th>Lệnh đóng</th><th>Tỉ lệ thắng</th><th>Drawdown</th><th>Thanh lý</th></tr></thead><tbody id="backtest-rows"></tbody></table></div></section>
+    </div>
+  </section>
+  <section id="rules" class="view" hidden>
+    <div class="hero subhero"><div><h1>Luật đấu trường</h1><p>Cách tính điểm, giới hạn ký quỹ và chiến lược của từng bot.</p></div></div>
+    <div class="rule-grid">
+      <section class="panel rule"><h2>Mùa giải</h2><p>Một tháng theo giờ Việt Nam. Mùa bắt đầu khi có đủ giá mark. Khi kết thúc, hệ thống tất toán theo giá mark mới nhất, chốt thứ hạng và mở mùa tiếp theo với 10.000 USDT ảo mỗi bot.</p><p>10 hợp đồng USDT perpetual đang giao dịch, xếp theo khối lượng định giá 24 giờ tại thời điểm mở mùa. Thứ hạng bot dựa vào vốn sau phí và PnL chưa thực hiện.</p></section>
+      <section class="panel rule"><h2>Ký quỹ cô lập</h2><p>Tối đa 4.000 USDT ký quỹ mỗi bot, 1.000 USDT mỗi vị thế, 4 vị thế đồng thời và 10× đòn bẩy. Mỗi bot chỉ giữ một vị thế trên mỗi cặp.</p><p>Phí 0,05% và trượt giá 0,02% mỗi chiều. Ký quỹ duy trì mô phỏng 0,5%. Funding, sổ lệnh và bậc ký quỹ động của Binance nằm ngoài mô hình.</p></section>
+      <section class="panel rule"><h2>Tín hiệu và dữ liệu</h2><p>Bot phân tích nến 5 phút đã đóng. Đấu trường khớp mô phỏng bằng giá mark Binance cập nhật khoảng 4 giây một lần. Từng cặp tạm ngừng khớp khi thiếu giá mark mới.</p><p>Backtest dùng OHLCV hợp đồng. Nếu chạm cả stop và take trong cùng nến, stop được ưu tiên. Một nến mở cửa vượt ngưỡng thanh lý được tính là thanh lý.</p></section>
+    </div>
+    <section class="panel strategy-panel"><div class="panel-head"><div><h2>10 chiến lược</h2><p>7 chiến lược phổ biến và 3 biến thể thử nghiệm</p></div></div><div id="strategy-list" class="strategy-list"></div></section>
+    <section class="panel archive-panel"><div class="panel-head"><div><h2>Lịch sử mùa giải</h2><p>Kết quả các mùa đã tất toán</p></div></div><div id="archives"></div></section>
+  </section>
+  <footer class="site-footer"><span>Futures Arena</span><span>Tất cả số dư và lệnh đều là mô phỏng.</span><span>Giờ Việt Nam · UTC+7</span></footer>
+</main>
+<dialog id="bot-dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><form method="dialog"><button aria-label="Đóng" class="close-button">×</button></form></div><div id="dialog-body"></div></dialog>
+</body>
+</html>
