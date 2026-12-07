@@ -13,7 +13,7 @@ const cash=n=>ok(n)?nf.format(n):'—';
 const int=n=>ok(n)?nf0.format(n):'—';
 const signed=n=>{if(!ok(n))return '—';const r=Math.round(n*100)/100;return (r>0?'+':r<0?'−':'')+nf.format(Math.abs(r));};
 const pct=n=>ok(n)?signed(n)+'%':'—';
-const cls=n=>n>0?'pos':n<0?'neg':'';
+const cls=n=>{const r=Math.round(n*100)/100;return r>0?'pos':r<0?'neg':'';};
 const price=n=>ok(n)?new Intl.NumberFormat('vi-VN',{maximumFractionDigits:n>=100?2:n>=1?4:n>=.01?6:8,minimumFractionDigits:n>=100?2:0}).format(n):'—';
 const base=s=>String(s||'').replace(/USDT$/,'');
 const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<1?'vừa xong':m<60?m+' phút trước':m<1440?Math.floor(m/60)+' giờ trước':Math.floor(m/1440)+' ngày trước';};
