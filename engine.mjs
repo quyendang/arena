@@ -3,16 +3,16 @@ export const STEP = 300000;
 export const LOOKBACK = 480; // 40 giờ nến 5m: đủ cho EMA200, ADX, Ichimoku và nến 1 giờ
 // id, tên, chiến lược, mô tả, đòn bẩy, ký quỹ mục tiêu, stop, take, màu, crazy
 export const BOTS = [
-  ['atlas','Atlas','EMA Crossover','Theo xu hướng khi EMA 9 cắt EMA 26.',3,650,0.016,0.032,'#a69cff',false],
-  ['bastion','Bastion','Donchian Breakout','Theo cú phá đỉnh hoặc đáy của 20 nến trước.',4,700,0.018,0.035,'#77d6bc',false],
-  ['ranger','Ranger','EMA Trend Pullback','Khi ADX > 25 và giá nằm cùng phía EMA 50/200, chờ giá hồi về EMA 50 rồi lấy lại EMA 21.',3,900,0.025,0.05,'#5fb3ff',false],
-  ['kumo','Kumo','Ichimoku TK Cross','Tenkan cắt Kijun khi giá đã ở ngoài mây Ichimoku và ADX > 25.',3,900,0.025,0.05,'#ff8fb8',false],
-  ['ember','Ember','Heikin-Ashi Trend','Vào lệnh khi nến Heikin-Ashi đổi màu sau 3 nến ngược, cùng hướng EMA 200 và ADX > 25.',3,900,0.025,0.05,'#ffb35c',false],
-  ['summit','Summit','1H EMA 9/21 Cross','Gộp nến 5m thành nến 1 giờ, giao dịch khi EMA 9 cắt EMA 21 lúc đóng nến giờ.',3,900,0.03,0.06,'#8fd16a',false],
-  ['meridian','Meridian','MACD + EMA 200','MACD cắt đường tín hiệu dưới 0 khi giá trên EMA 200 (và ngược lại), chỉ khi ADX > 25.',3,900,0.025,0.05,'#c9a7ff',false],
-  ['blackout','Blackout','Volatility Squeeze','Theo cú bung biên khi Bollinger nén vào Keltner rồi mở rộng với lực giá.',9,950,0.013,0.035,'#f98f9a',true],
-  ['thrust','Thrust','Volume Thrust','Theo nến thân dài hơn 1,5× ATR với khối lượng gấp 2,5× trung bình, cùng xu hướng và ADX > 25.',8,1000,0.025,0.05,'#ff9e76',true],
-  ['nomad','Nomad','Turtle 55 Breakout','Phá đỉnh hoặc đáy 55 nến (quy tắc Turtle) cùng hướng EMA 50/200, chỉ khi ADX > 25.',6,1000,0.025,0.06,'#6fe0e8',true]
+  ['atlas','Atlas','EMA Crossover','Theo xu hướng khi EMA 9 cắt EMA 26.',3,650,0.016,0.032,'#8b5cf6',false],
+  ['bastion','Bastion','Donchian Breakout','Theo cú phá đỉnh hoặc đáy của 20 nến trước.',4,700,0.018,0.035,'#00a37a',false],
+  ['ranger','Ranger','EMA Trend Pullback','Khi ADX > 25 và giá nằm cùng phía EMA 50/200, chờ giá hồi về EMA 50 rồi lấy lại EMA 21.',3,900,0.025,0.05,'#1f6bff',false],
+  ['kumo','Kumo','Ichimoku TK Cross','Tenkan cắt Kijun khi giá đã ở ngoài mây Ichimoku và ADX > 25.',3,900,0.025,0.05,'#ff3d81',false],
+  ['ember','Ember','Heikin-Ashi Trend','Vào lệnh khi nến Heikin-Ashi đổi màu sau 3 nến ngược, cùng hướng EMA 200 và ADX > 25.',3,900,0.025,0.05,'#ff6a2b',false],
+  ['summit','Summit','1H EMA 9/21 Cross','Gộp nến 5m thành nến 1 giờ, giao dịch khi EMA 9 cắt EMA 21 lúc đóng nến giờ.',3,900,0.03,0.06,'#7ac70c',false],
+  ['meridian','Meridian','MACD + EMA 200','MACD cắt đường tín hiệu dưới 0 khi giá trên EMA 200 (và ngược lại), chỉ khi ADX > 25.',3,900,0.025,0.05,'#00b3c7',false],
+  ['blackout','Blackout','Volatility Squeeze','Theo cú bung biên khi Bollinger nén vào Keltner rồi mở rộng với lực giá.',9,950,0.013,0.035,'#16140f',true],
+  ['thrust','Thrust','Volume Thrust','Theo nến thân dài hơn 1,5× ATR với khối lượng gấp 2,5× trung bình, cùng xu hướng và ADX > 25.',8,1000,0.025,0.05,'#ffb800',true],
+  ['nomad','Nomad','Turtle 55 Breakout','Phá đỉnh hoặc đáy 55 nến (quy tắc Turtle) cùng hướng EMA 50/200, chỉ khi ADX > 25.',6,1000,0.025,0.06,'#c2185b',true]
 ].map(([id,name,strategy,description,leverage,margin,stop,take,color,crazy])=>({id,name,strategy,description,leverage,targetMargin:margin,stop,take,color,crazy}));
 
 const mean = a => a.reduce((sum,x)=>sum+x,0)/a.length;
