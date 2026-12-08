@@ -23,7 +23,7 @@ const jevTag=b=>b.jev?'<span class="jev-tag">JEV</span>':'';
 const reasonName={reverse:'Đảo chiều',stop:'Dừng lỗ',take:'Chốt lời',liquidation:'Thanh lý',season_end:'Tất toán mùa',backtest_end:'Kết thúc'};
 const DAY=86400000;
 
-let snapshot=null,lastFail=false,view='arena',range='season',activity='events',pair='',interval='15m';
+let eqGroup='base',snapshot=null,lastFail=false,view='arena',range='season',activity='events',pair='',interval='15m';
 let chart=null,chartKey='',chartReq=0,hover=null,candleHit=null,testResult=null,focusLine=null;
 const hidden={live:new Set(),test:new Set()};
 
@@ -92,18 +92,20 @@ function renderClock(){
 
 /* ---------- đường đua ---------- */
 function valueAt(curve,t){let v=curve?.[0]?.[1];for(const [x,y] of curve||[]){if(x>t)break;v=y;}return v;}
-function renderRace(){
-  const {curves,season}=snapshot, rows=snapshot.rows.filter(r=>!r.jev), now=Date.now(), active=rows.some(r=>r.count||r.positions);
+// Hai bảng xếp hạng: bot gốc (lanes) và bản sao Jev (lanes-jev)
+function renderRaces(){renderRace(false,'lanes','scale');renderRace(true,'lanes-jev','scale-jev');}
+function renderRace(jev,laneId,scaleId){
+  const {curves,season}=snapshot, rows=snapshot.rows.filter(r=>Boolean(r.jev)===jev), now=Date.now(), active=rows.some(r=>r.count||r.positions);
   const dayAgo=now-DAY, oldEnough=season&&dayAgo>season.start;
   const data=rows.map(r=>{
-    const before=valueAt(curves[r.id],dayAgo)||r.equity;
+    const before=snapshot.dayAgo?.[r.id]||valueAt(curves[r.id],dayAgo)||r.equity;
     return {...r,value:range==='season'?r.roi:(r.equity/before-1)*100,then:before};
   });
   if(range==='day')data.sort((a,b)=>b.value-a.value);
   const thenRank=[...data].sort((a,b)=>b.then-a.then).map(r=>r.id);
   const max=Math.max(5,Math.ceil(Math.max(...data.map(r=>Math.abs(r.value)))/5)*5);
-  $('scale').innerHTML='<span>−'+max+'%</span><span>0</span><span>+'+max+'%</span>';
-  const lanes=$('lanes'), existing=new Map([...lanes.children].map(el=>[el.dataset.bot,el]));
+  $(scaleId).innerHTML='<span>−'+max+'%</span><span>0</span><span>+'+max+'%</span>';
+  const lanes=$(laneId), existing=new Map([...lanes.children].map(el=>[el.dataset.bot,el]));
   data.forEach((b,i)=>{
     const x=50+b.value/max*50, move=oldEnough&&range==='season'&&active?thenRank.indexOf(b.id)-i:0;
     let el=existing.get(b.id);
@@ -119,7 +121,7 @@ function renderRace(){
     el.querySelector('.roi').innerHTML=pct(b.value)+'<small>'+int(b.equity)+'</small>';
     const pts=(curves[b.id]||[]).slice(-80).map(p=>p[1]);
     const path=el.querySelector('path');path.setAttribute('stroke',b.color);path.setAttribute('d',spark(pts.length>1?pts:[b.equity,b.equity],92,30));
-    el.querySelector('.wr').textContent=b.count?Math.round(100*b.wins/b.count)+'%':'—';
+    el.querySelector('.wr').innerHTML=(b.count?Math.round(100*b.wins/b.count)+'%':'—')+(jev&&b.jevExits?'<small>'+b.jevExits+' Jev</small>':'');
     el.setAttribute('aria-label',b.name+', hạng '+(i+1)+', ROI '+pct(b.value));
   });
 }
@@ -216,7 +218,7 @@ function renderRules(){
   $('strategy-list').dataset.key=key;
   const own=snapshot.rows.filter(b=>!b.jev),crazyCount=own.filter(b=>b.crazy).length;
   $('strategy-title').textContent=own.length+' chiến lược';
-  $('strategy-sub').textContent=(own.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao. Bảng Bot Jev dùng lại chiến lược của 5 bot trong số này.';
+  $('strategy-sub').textContent=(own.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao. Mỗi bot có một bản sao trong bảng Bot Jev dùng cùng chiến lược.';
   $('strategy-list').innerHTML=own.toSorted((a,b)=>a.crazy-b.crazy||a.name.localeCompare(b.name)).map(b=>'<button class="strategy" data-bot="'+esc(b.id)+'">'+avatar(b)+'<div><h3>'+esc(b.name)+crazy(b)+'</h3><small>'+esc(b.strategy)+' · '+b.leverage+'× · SL '+cash(b.stop*100)+'% · TP '+cash(b.take*100)+'%</small><p>'+esc(b.description)+'</p></div></button>').join('');
   $('archives').innerHTML=snapshot.archives.length?snapshot.archives.map(s=>'<button class="archive" data-season="'+s.number+'"><span><b>Mùa '+s.number+'</b> · '+shortDate.format(s.start)+' – '+shortDate.format(s.end)+'</span><span>Vô địch '+esc(s.winner.name)+' <b class="mono '+cls(s.winner.roi)+'">'+pct(s.winner.roi)+'</b></span></button>').join(''):'<p class="blank">Chưa có mùa nào tất toán.</p>';
 }
@@ -291,7 +293,7 @@ function legend(id,rows,target){
   el.innerHTML=rows.map(b=>'<button data-line="'+esc(b.id)+'" data-target="'+target+'" aria-pressed="'+!hidden[target].has(b.id)+'" style="--c:'+esc(b.color)+'"><i></i>'+esc(b.name)+'</button>').join('');
 }
 function drawAll(){
-  if(view==='arena'){drawCandles();if(snapshot)drawEquity('equity',snapshot.rows,snapshot.curves,'live');}
+  if(view==='arena'){drawCandles();if(snapshot){const rows=eqRows();legend('equity-legend',rows,'live');drawEquity('equity',rows,snapshot.curves,'live');}}
   else if(view==='backtest'&&testResult)drawEquity('backtest-equity',testResult.rows,testResult.curves,'test');
   if($('drawer').open&&$('dr-eq'))drawerChart();
 }
@@ -349,8 +351,8 @@ async function showSeason(number){
 async function update(){
   try{
     snapshot=await get('/api/arena');lastFail=false;status();
-    renderHero();renderRace();renderJev();renderMarkets();renderFeed();renderRules();
-    legend('equity-legend',snapshot.rows,'live');drawAll();
+    renderHero();renderRaces();renderJev();renderMarkets();renderFeed();renderRules();
+    drawAll();
     if($('drawer').open&&drawerBot&&drawerTab==='overview')renderDrawer();
   }catch{lastFail=true;status();}
 }
@@ -382,7 +384,8 @@ document.addEventListener('click',ev=>{
   if('close' in d)$('drawer').close();
   if(d.view){location.hash=d.view;}
   if(d.symbol){if(view!=='arena')location.hash='arena';choosePair(d.symbol);}
-  if(d.range){range=d.range;press(el.parentElement,el);renderRace();}
+  if(d.range){range=d.range;for(const b of document.querySelectorAll('[data-range]'))b.setAttribute('aria-pressed',String(b.dataset.range===range));renderRaces();}
+  if(d.eqgroup){eqGroup=d.eqgroup;press(el.parentElement,el);drawAll();}
   if(d.interval&&d.interval!==interval){interval=d.interval;press(el.parentElement,el);updateChart(true);}
   if(d.activity){activity=d.activity;press(el.parentElement,el);if(snapshot)renderFeed();}
   if(d.bot)showBot(d.bot);
@@ -390,7 +393,8 @@ document.addEventListener('click',ev=>{
   if(d.season)showSeason(d.season);
   if(d.line){const set=hidden[d.target],show=set.has(d.line);show?set.delete(d.line):set.add(d.line);el.setAttribute('aria-pressed',String(show));drawAll();}
 });
-document.addEventListener('pointerover',ev=>{const el=ev.target.closest?.('#equity-legend [data-line]');const id=el?el.dataset.line:null;if(id!==focusLine){focusLine=id;if(snapshot)drawEquity('equity',snapshot.rows,snapshot.curves,'live');}});
+const eqRows=()=>snapshot.rows.filter(r=>Boolean(r.jev)===(eqGroup==='jev'));
+document.addEventListener('pointerover',ev=>{const el=ev.target.closest?.('#equity-legend [data-line]');const id=el?el.dataset.line:null;if(id!==focusLine){focusLine=id;if(snapshot)drawEquity('equity',eqRows(),snapshot.curves,'live');}});
 $('drawer').addEventListener('close',()=>{drawerBot=null;});
 $('candles').addEventListener('pointermove',ev=>{if(!candleHit)return;const i=candleHit(ev.offsetX);if(i!==hover){hover=i;drawCandles();}});
 $('candles').addEventListener('pointerleave',()=>{hover=null;drawCandles();});

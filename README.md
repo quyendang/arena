@@ -13,13 +13,13 @@ Bot phân tích 72 giờ nến 5 phút đã đóng; 10 bot tên tiếng Việt g
 
 ## Bot Jev
 
-Bảng "Bot Jev" có 5 bản sao của Blackout, Mãnh Hổ, Nomad, Ranger và Thrust (`jev_<id>`). Bản sao dùng cùng tín hiệu vào lệnh, ký quỹ, đòn bẩy, SL và TP với bot gốc, có tài khoản, vị thế và nhật ký riêng. Jev (TypeSafe System One, câu hỏi Choice `HOLD` / `EXIT_EARLY`) chỉ được quyết định thoát sớm; SL, TP và thanh lý luôn được kiểm tra trước. Logic nằm trong `jev.mjs`, kiểm thử trong `test/` (`npm test`).
+Bảng "Bot Jev" có một bản sao (`jev_<id>`) cho mỗi bot gốc. Bản sao dùng cùng tín hiệu vào lệnh, ký quỹ, đòn bẩy, SL và TP với bot gốc, có tài khoản, vị thế và nhật ký riêng. Jev (TypeSafe System One, câu hỏi Choice `HOLD` / `EXIT_EARLY`) chỉ được quyết định thoát sớm; SL, TP và thanh lý luôn được kiểm tra trước. Logic nằm trong `jev.mjs`, kiểm thử trong `test/` (`npm test`).
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `JEV_API_KEY` | (trống) | Khóa API TypeSafe. Trống thì không gọi Jev, bản sao chạy giống bot gốc |
 | `JEV_EXIT_THRESHOLD` | `0.75` | Xác suất `EXIT_EARLY` tối thiểu để đóng sớm |
-| `JEV_DAILY_BUDGET` | `60` | Số lượt đánh giá vị thế mỗi ngày (giờ Việt Nam) cho cả 5 bot |
+| `JEV_DAILY_BUDGET` | `60` | Số lượt đánh giá vị thế mỗi ngày (giờ Việt Nam) cho toàn bộ bản sao |
 | `JEV_COOLDOWN_MIN` | `15` | Khoảng tối thiểu giữa hai lần đánh giá một vị thế |
 | `JEV_MIN_HOLD_MIN` | `10` | Vị thế phải mở ít nhất chừng này phút mới được xét |
 | `JEV_PROGRESS` | `0.5` | Ngưỡng quãng đường từ giá vào tới SL hoặc TP để gọi Jev |

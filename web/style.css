@@ -263,3 +263,6 @@ dialog[open]{animation:slide .28s cubic-bezier(.2,.8,.2,1)}
 .jev-ev small.st-exit{color:var(--ink);font-weight:700}
 .jev-ev small.st-error,.jev-ev small.st-invalid{color:var(--down)}
 @media (max-width:680px){.jev-board .sec-head{flex-direction:column}.budget{text-align:left}.budget .meter{margin-left:0}}
+
+.race-block{margin-top:48px}
+.wr small{display:block;font-size:10px;color:var(--ink)}

@@ -200,6 +200,12 @@ async function cycle(){
     busy=false;
   }
 }
+// Rút gọn đường vốn gửi cho dashboard (đủ để vẽ), số liệu so sánh vẫn tính trên đường đầy đủ
+function thin(curve,max=200){
+  if(!curve||curve.length<=max)return curve;
+  const step=(curve.length-1)/(max-1);
+  return Array.from({length:max},(_,i)=>curve[Math.round(i*step)]);
+}
 function valueAt(curve,t){let v=curve?.[0]?.[1];for(const [x,y] of curve||[]){if(x>t)break;v=y;}return v;}
 function jevSummary(rows,now){
   const j=jevState();
@@ -226,7 +232,8 @@ function snapshot(){
     rows:traded?rows:BOTS.map(bot=>rows.find(x=>x.id===bot.id)),
     markets:(state?.symbols||[]).map(s=>({symbol:s,mark:marks[s],fresh:fresh(s,now),...market.ticker[s]})),
     positions:accounts.flatMap(a=>Object.values(a.positions).map(p=>({...p,id:a.id,pnl:p.side*p.qty*((marks[p.symbol]||p.entry)-p.entry)}))),
-    events:recent.slice(0,60),curves:state?.curves||{},jev:jevSummary(rows,now),online:!market.error&&now-market.successfulAt<20000,error:market.error,updated:market.successfulAt||null,
+    events:recent.slice(0,60),curves:Object.fromEntries(Object.entries(state?.curves||{}).filter(([id])=>BOTS.some(b=>b.id===id)).map(([id,c])=>[id,thin(c)])),
+    dayAgo:Object.fromEntries(BOTS.map(b=>[b.id,valueAt(state?.curves[b.id],now-86400000)])),jev:jevSummary(rows,now),online:!market.error&&now-market.successfulAt<20000,error:market.error,updated:market.successfulAt||null,
   };
 }
 async function chart(symbol,interval){

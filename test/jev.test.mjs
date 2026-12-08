@@ -24,10 +24,11 @@ const row=(r,id)=>r.rows.find(x=>x.id===id);
 const strip=x=>({equity:x.equity,count:x.count,wins:x.wins,drawdown:x.drawdown,liquidations:x.liquidations});
 const exitAll=()=>({parsed:{choice:'EXIT_EARLY',pExit:0.99,pHold:0.01}});
 
-test('đủ 5 bot gốc và 5 bản sao Jev', ()=>{
+test('mỗi bot gốc có đúng một bản sao Jev', ()=>{
   assert.deepEqual(JEV_MISSING,[]);
-  const clones=BOTS.filter(b=>b.jev);
-  assert.deepEqual(clones.map(b=>b.source),['blackout','manhho','nomad','ranger','thrust']);
+  const clones=BOTS.filter(b=>b.jev),own=BOTS.filter(b=>!b.jev);
+  assert.equal(own.length,20);
+  assert.deepEqual(clones.map(b=>b.source),own.map(b=>b.id));
   for(const c of clones){
     const src=BOTS.find(b=>b.id===c.source);
     for(const k of ['leverage','targetMargin','stop','take','strategy'])assert.equal(c[k],src[k],c.id+'.'+k);

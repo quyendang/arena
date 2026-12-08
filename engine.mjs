@@ -26,9 +26,9 @@ const BASE_BOTS = [
   ['phathanh','Phá Thành','Breakout + Retest','Theo xu hướng 1H: phá biên 12 giờ kèm khối lượng ≥ 1,5× trung bình, chờ retest biên vừa phá rồi đóng nến xác nhận.',4,90,0.015,0.035,'#c08a00',false]
 ].map(([id,name,strategy,description,leverage,margin,stop,take,color,crazy])=>({id,name,strategy,description,leverage,targetMargin:margin,stop,take,color,crazy}));
 
-// Bảng "Bot Jev": bản sao của 5 bot gốc, cùng logic vào lệnh và quản lý vốn, Jev chỉ quyết định thoát sớm
+// Bảng "Bot Jev": mỗi bot gốc có một bản sao cùng logic vào lệnh và quản lý vốn, Jev chỉ quyết định thoát sớm
 const norm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]/g,'');
-export const JEV_SOURCES=['Blackout','Mãnh Hổ','Nomad','Ranger','Thrust'];
+export const JEV_SOURCES=BASE_BOTS.map(b=>b.name);
 export const JEV_MISSING=JEV_SOURCES.filter(n=>!BASE_BOTS.some(b=>norm(b.id)===norm(n)||norm(b.name)===norm(n)));
 export const BOTS=[...BASE_BOTS,...JEV_SOURCES.map(n=>BASE_BOTS.find(b=>norm(b.id)===norm(n)||norm(b.name)===norm(n))).filter(Boolean)
   .map(b=>({...b,id:'jev_'+b.id,name:b.name+' · Jev',source:b.id,jev:true}))];
