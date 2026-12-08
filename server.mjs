@@ -4,7 +4,8 @@ import { BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, order, 
 
 const BASE=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com';
 const DIR=process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ARENA_DATA_DIR || './data';
-const PATH=resolve(DIR,'arena.json');
+// Đổi tên file = mở lại đấu trường từ đầu (mùa 1, 1.000 USDT mỗi bot). File cũ arena.json vẫn được giữ trên volume.
+const PATH=resolve(DIR,'arena-v2.json');
 const CHARTS={'5m':STEP,'15m':900000,'1h':3600000,'4h':14400000};
 const assets=Object.fromEntries(['index.html','app.js','style.css'].map(name=>[name,readFileSync(new URL('./web/'+name,import.meta.url),'utf8')]));
 let state=null;
@@ -42,7 +43,7 @@ async function api(path,query={}){
   if(!r.ok)throw new Error('Binance HTTP '+r.status);
   return r.json();
 }
-const candle=row=>({t:+row[0],o:+row[1],h:+row[2],l:+row[3],c:+row[4],v:+row[5],end:+row[6]});
+const candle=row=>({t:+row[0],o:+row[1],h:+row[2],l:+row[3],c:+row[4],v:+row[5],end:+row[6],tb:+row[9]});
 async function fetchBars(symbol,interval,options){
   const rows=await api('/fapi/v1/klines',{symbol,interval,...options});
   if(!Array.isArray(rows))throw new Error('Binance trả dữ liệu nến không hợp lệ');

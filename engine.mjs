@@ -1,18 +1,29 @@
-export const RULES = Object.freeze({capital:10000, margin:4000, perPosition:1000, leverage:10, maxPositions:4, fee:0.0005, slippage:0.0002, maintenance:0.005});
+export const RULES = Object.freeze({capital:1000, margin:400, perPosition:100, leverage:10, maxPositions:4, fee:0.0005, slippage:0.0002, maintenance:0.005});
 export const STEP = 300000;
-export const LOOKBACK = 480; // 40 giờ nến 5m: đủ cho EMA200, ADX, Ichimoku và nến 1 giờ
+export const LOOKBACK = 864; // 72 giờ nến 5m: đủ cho EMA200 5m, nến 15m/1H và ngày hôm trước
 // id, tên, chiến lược, mô tả, đòn bẩy, ký quỹ mục tiêu, stop, take, màu, crazy
 export const BOTS = [
-  ['atlas','Atlas','EMA Crossover','Theo xu hướng khi EMA 9 cắt EMA 26.',3,650,0.016,0.032,'#8b5cf6',false],
-  ['bastion','Bastion','Donchian Breakout','Theo cú phá đỉnh hoặc đáy của 20 nến trước.',4,700,0.018,0.035,'#00a37a',false],
-  ['ranger','Ranger','EMA Trend Pullback','Khi ADX > 25 và giá nằm cùng phía EMA 50/200, chờ giá hồi về EMA 50 rồi lấy lại EMA 21.',3,900,0.025,0.05,'#1f6bff',false],
-  ['kumo','Kumo','Ichimoku TK Cross','Tenkan cắt Kijun khi giá đã ở ngoài mây Ichimoku và ADX > 25.',3,900,0.025,0.05,'#ff3d81',false],
-  ['ember','Ember','Heikin-Ashi Trend','Vào lệnh khi nến Heikin-Ashi đổi màu sau 3 nến ngược, cùng hướng EMA 200 và ADX > 25.',3,900,0.025,0.05,'#ff6a2b',false],
-  ['summit','Summit','1H EMA 9/21 Cross','Gộp nến 5m thành nến 1 giờ, giao dịch khi EMA 9 cắt EMA 21 lúc đóng nến giờ.',3,900,0.03,0.06,'#7ac70c',false],
-  ['meridian','Meridian','MACD + EMA 200','MACD cắt đường tín hiệu dưới 0 khi giá trên EMA 200 (và ngược lại), chỉ khi ADX > 25.',3,900,0.025,0.05,'#00b3c7',false],
-  ['blackout','Blackout','Volatility Squeeze','Theo cú bung biên khi Bollinger nén vào Keltner rồi mở rộng với lực giá.',9,950,0.013,0.035,'#16140f',true],
-  ['thrust','Thrust','Volume Thrust','Theo nến thân dài hơn 1,5× ATR với khối lượng gấp 2,5× trung bình, cùng xu hướng và ADX > 25.',8,1000,0.025,0.05,'#ffb800',true],
-  ['nomad','Nomad','Turtle 55 Breakout','Phá đỉnh hoặc đáy 55 nến (quy tắc Turtle) cùng hướng EMA 50/200, chỉ khi ADX > 25.',6,1000,0.025,0.06,'#c2185b',true]
+  ['atlas','Atlas','EMA Crossover','Theo xu hướng khi EMA 9 cắt EMA 26.',3,65,0.016,0.032,'#8b5cf6',false],
+  ['bastion','Bastion','Donchian Breakout','Theo cú phá đỉnh hoặc đáy của 20 nến trước.',4,70,0.018,0.035,'#00a37a',false],
+  ['ranger','Ranger','EMA Trend Pullback','Khi ADX > 25 và giá nằm cùng phía EMA 50/200, chờ giá hồi về EMA 50 rồi lấy lại EMA 21.',3,90,0.025,0.05,'#1f6bff',false],
+  ['kumo','Kumo','Ichimoku TK Cross','Tenkan cắt Kijun khi giá đã ở ngoài mây Ichimoku và ADX > 25.',3,90,0.025,0.05,'#ff3d81',false],
+  ['ember','Ember','Heikin-Ashi Trend','Vào lệnh khi nến Heikin-Ashi đổi màu sau 3 nến ngược, cùng hướng EMA 200 và ADX > 25.',3,90,0.025,0.05,'#ff6a2b',false],
+  ['summit','Summit','1H EMA 9/21 Cross','Gộp nến 5m thành nến 1 giờ, giao dịch khi EMA 9 cắt EMA 21 lúc đóng nến giờ.',3,90,0.03,0.06,'#7ac70c',false],
+  ['meridian','Meridian','MACD + EMA 200','MACD cắt đường tín hiệu dưới 0 khi giá trên EMA 200 (và ngược lại), chỉ khi ADX > 25.',3,90,0.025,0.05,'#00b3c7',false],
+  ['blackout','Blackout','Volatility Squeeze','Theo cú bung biên khi Bollinger nén vào Keltner rồi mở rộng với lực giá.',9,95,0.013,0.035,'#16140f',true],
+  ['thrust','Thrust','Volume Thrust','Theo nến thân dài hơn 1,5× ATR với khối lượng gấp 2,5× trung bình, cùng xu hướng và ADX > 25.',8,100,0.025,0.05,'#ffb800',true],
+  ['nomad','Nomad','Turtle 55 Breakout','Phá đỉnh hoặc đáy 55 nến (quy tắc Turtle) cùng hướng EMA 50/200, chỉ khi ADX > 25.',6,100,0.025,0.06,'#c2185b',true],
+  // 10 bot khung 15 phút, tên tiếng Việt
+  ['manhho','Mãnh Hổ','BOS + Retest','Xu hướng 1H tăng (EMA 20 > EMA 50): chờ giá phá đỉnh swing gần nhất trên nến 15m, quay lại retest vùng vừa phá rồi đóng nến xanh.',4,90,0.015,0.03,'#8d5524',false],
+  ['caogia','Cáo Già','Liquidity Grab','Chờ giá quét đỉnh/đáy ngày hôm trước hoặc biên phiên Á lần đầu trong ngày, rồi đóng nến 15m quay lại với râu dài hơn nửa thân nến.',4,90,0.012,0.024,'#3f3cbb',false],
+  ['qualac','Quả Lắc','VWAP ±2σ Reversion','Thị trường không xu hướng (ADX 15m < 25): đánh về VWAP ngày khi giá vượt dải ±2 độ lệch chuẩn rồi đóng nến quay vào trong.',3,90,0.012,0.012,'#b91c1c',false],
+  ['nguocdong','Ngược Dòng','RSI Divergence','Phân kỳ RSI 14 trên 15m (giá tạo đáy thấp hơn, RSI tạo đáy cao hơn từ vùng dưới 35), vào khi nến đóng vượt đỉnh nến trước.',3,90,0.015,0.03,'#166534',false],
+  ['vatroi','Vá Trời','Fair Value Gap','Theo xu hướng 1H và EMA 50 15m: chờ giá quay lại lấp khoảng trống FVG lần đầu rồi đóng nến xác nhận.',4,90,0.015,0.03,'#0d9488',false],
+  ['doigio','Đổi Gió','Change of Character','Cấu trúc 15m đang giảm (đỉnh thấp dần, đáy thấp dần): vào ngược khi nến đóng phá đỉnh swing gần nhất kèm khối lượng cao.',3,90,0.015,0.03,'#38bdf8',false],
+  ['trongtam','Trọng Tâm','Volume Profile','Hồ sơ khối lượng 24 giờ: khi giá thoát khỏi vùng giá trị 70% rồi đóng nến quay lại, đánh về điểm POC. Chỉ chạy khi ADX 15m < 25.',3,90,0.012,0.015,'#86198f',false],
+  ['giaoca','Giao Ca','London / New York ORB','Lấy biên 30 phút đầu phiên London (08:00) và New York (09:30), vào lệnh ở lần phá biên đầu tiên trong 3 giờ sau đó.',4,90,0.012,0.024,'#475569',false],
+  ['dongtien','Dòng Tiền','Cumulative Delta Divergence','Ước lượng delta từ khối lượng taker mua: giá tạo đáy mới nhưng delta tích lũy không, vào khi nến đóng vượt đỉnh nến trước.',3,90,0.015,0.03,'#fb7185',false],
+  ['phathanh','Phá Thành','Breakout + Retest','Theo xu hướng 1H: phá biên 12 giờ kèm khối lượng ≥ 1,5× trung bình, chờ retest biên vừa phá rồi đóng nến xác nhận.',4,90,0.015,0.035,'#c08a00',false]
 ].map(([id,name,strategy,description,leverage,margin,stop,take,color,crazy])=>({id,name,strategy,description,leverage,targetMargin:margin,stop,take,color,crazy}));
 
 const mean = a => a.reduce((sum,x)=>sum+x,0)/a.length;
@@ -44,6 +55,129 @@ function ichimoku(a){
 function heikinColors(a){
   let open=(a[0].o+a[0].c)/2;
   return a.map(c=>{const close=(c.o+c.h+c.l+c.c)/4,color=close>open?1:-1;open=(open+close)/2;return color;});
+}
+
+const M15=900000,H1=3600000,DAY=86400000;
+// Gộp nến 5m thành khung lớn hơn, chỉ giữ nến đã đủ
+function resample(a,ms){
+  const out=[];
+  for(const c of a){
+    const t=Math.floor(c.t/ms)*ms,last=out.at(-1);
+    if(last?.t===t){last.h=Math.max(last.h,c.h);last.l=Math.min(last.l,c.l);last.c=c.c;last.v+=c.v;last.tb+=c.tb||0;last.n++;}
+    else out.push({t,o:c.o,h:c.h,l:c.l,c:c.c,v:c.v,tb:c.tb||0,n:1});
+  }
+  return out.filter(b=>b.n===ms/STEP);
+}
+function rsiSeries(c,n=14){
+  const out=Array(c.length).fill(50);let up=0,down=0;
+  for(let i=1;i<c.length;i++){
+    const d=c[i]-c[i-1];
+    if(i<=n){up+=Math.max(d,0)/n;down+=Math.max(-d,0)/n;}else{up=(up*(n-1)+Math.max(d,0))/n;down=(down*(n-1)+Math.max(-d,0))/n;}
+    if(i>=n)out[i]=down===0?100:100-100/(1+up/down);
+  }
+  return out;
+}
+// Đáy swing: thấp hơn k nến mỗi bên. Trả chỉ số trong mảng gốc.
+function swingLows(b,k,from=0){
+  const out=[];
+  for(let i=Math.max(k,from);i<b.length-k;i++){let ok=true;for(let j=i-k;j<=i+k&&ok;j++)if(j!==i&&b[j].l<=b[i].l)ok=false;if(ok)out.push(i);}
+  return out;
+}
+const swingHighs=(b,k,from)=>swingLows(b.map(x=>({l:-x.h})),k,from);
+const zoneFormat={};
+function sessionOpen(t,zone,hour,minute){
+  const f=zoneFormat[zone]??=new Intl.DateTimeFormat('en-US',{timeZone:zone,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'});
+  const p=Object.fromEntries(f.formatToParts(t).map(x=>[x.type,+x.value]));
+  const offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-Math.floor(t/60000)*60000;
+  return Date.UTC(p.year,p.month-1,p.day,hour,minute)-offset;
+}
+// Lật giá để dùng cùng một bộ điều kiện Long cho cả Short
+const flip=b=>({...b,o:-b.o,h:-b.l,l:-b.h,c:-b.c,tb:b.tb===undefined?undefined:b.v-b.tb});
+const held=(m,level,from,tol)=>m.slice(from).every(r=>r.c>=level-tol);
+
+// Setup Long của 10 bot khung 15m tại nến 15m vừa đóng. Short = cùng hàm trên dữ liệu lật.
+function longSetups(a){
+  const out={manhho:false,caogia:false,qualac:false,nguocdong:false,vatroi:false,doigio:false,trongtam:false,giaoca:false,dongtien:false,phathanh:false};
+  const m=resample(a,M15),k=m.length,x=m[k-1],y=m[k-2];
+  if(k<120)return out;
+  const hc=resample(a,H1).map(b=>b.c),e20=emaSeries(hc,20).at(-1),e50=emaSeries(hc,50).at(-1),bull=hc.at(-1)>e50&&e20>e50;
+  const tol=v=>Math.abs(v)*0.003,green=x.c>x.o,calm=adx(m.slice(-120))<25,vol=mean(m.slice(-41,-1).map(b=>b.v));
+  const day=Math.floor(x.t/DAY)*DAY;
+  // Mãnh Hổ: đỉnh swing gần nhất đã bị phá trong 16 nến, giờ retest
+  if(bull){
+    const highs=swingHighs(m.slice(0,-1),3,k-80);
+    for(let p=highs.length-1;p>=0;p--){
+      const L=m[highs[p]].h,b=m.findIndex((r,j)=>j>highs[p]&&r.c>L);
+      if(b<0)continue;
+      out.manhho=b>=k-16&&b<k-1&&held(m,L,b,tol(L))&&x.l<=L+tol(L)&&x.c>L&&green;
+      break;
+    }
+  }
+  // Cáo Già: quét đáy ngày trước hoặc đáy phiên Á lần đầu trong ngày
+  {
+    const prev=a.filter(b=>b.t>=day-DAY&&b.t<day),levels=prev.length>=250?[Math.min(...prev.map(b=>b.l))]:[];
+    if(x.t>=day+7*H1){const asia=a.filter(b=>b.t>=day&&b.t<day+7*H1);if(asia.length)levels.push(Math.min(...asia.map(b=>b.l)));}
+    const today=m.filter(b=>b.t>=day&&b.t<x.t),range=x.h-x.l;
+    out.caogia=levels.some(L=>x.l<L&&x.c>L&&today.every(b=>b.l>=L)&&range>0&&Math.min(x.o,x.c)-x.l>=range/2);
+  }
+  // Quả Lắc: VWAP ngày, giá đóng quay vào trong dải -2σ
+  {
+    const rows=a.filter(b=>b.t>=day);
+    if(calm&&rows.length>=24){
+      let pv=0,vv=0;for(const b of rows){pv+=(b.h+b.l+b.c)/3*b.v;vv+=b.v;}
+      if(vv){const w=pv/vv;let q=0;for(const b of rows)q+=b.v*((b.h+b.l+b.c)/3-w)**2;const lo=w-2*Math.sqrt(q/vv);out.qualac=y.c<lo&&x.c>lo&&green;}
+    }
+  }
+  // Ngược Dòng: phân kỳ RSI ở 2 đáy swing gần nhất
+  {
+    const r=rsiSeries(m.map(b=>b.c)),lows=swingLows(m.slice(0,-1),2,k-60);
+    if(lows.length>=2){const [p1,p2]=lows.slice(-2);out.nguocdong=p2>=k-10&&p2-p1>=5&&m[p2].l<m[p1].l&&r[p2]>r[p1]&&r[p1]<35&&x.c>y.h&&green;}
+  }
+  // Vá Trời: khoảng trống FVG tăng gần nhất, lần đầu bị lấp
+  if(bull&&x.c>emaSeries(m.map(b=>b.c),50).at(-1)){
+    for(let j=k-3;j>=k-20;j--){
+      const top=m[j].l,bottom=m[j-2].h;
+      if(top-bottom>tol(top)/3&&m[j-1].c>m[j-1].o){out.vatroi=m.slice(j+1,k-1).every(b=>b.l>top)&&x.l<=top&&x.c>bottom&&green;break;}
+    }
+  }
+  // Đổi Gió: cấu trúc giảm rồi đóng nến phá đỉnh swing gần nhất
+  {
+    const hs=swingHighs(m.slice(0,-1),3,k-80),ls=swingLows(m.slice(0,-1),3,k-80);
+    if(hs.length>=2&&ls.length>=2){
+      const [h1,h2]=hs.slice(-2),[l1,l2]=ls.slice(-2);
+      out.doigio=m[h2].h<m[h1].h&&m[l2].l<m[l1].l&&y.c<=m[h2].h&&x.c>m[h2].h&&x.v>vol;
+    }
+  }
+  // Trọng Tâm: hồ sơ khối lượng 24 giờ, giá quay lại vùng giá trị từ phía dưới
+  if(calm){
+    const rows=a.slice(-291,-3),lo=Math.min(...rows.map(b=>b.l)),hi=Math.max(...rows.map(b=>b.h)),N=48,w=(hi-lo)/N;
+    if(w>0){
+      const bins=Array(N).fill(0);for(const b of rows)bins[Math.min(N-1,Math.floor(((b.h+b.l+b.c)/3-lo)/w))]+=b.v;
+      const total=bins.reduce((s,v)=>s+v,0);let low=bins.indexOf(Math.max(...bins)),high=low,acc=bins[low];
+      while(acc<total*0.7&&(low>0||high<N-1)){const d=low>0?bins[low-1]:-1,u=high<N-1?bins[high+1]:-1;if(u>=d){high++;acc+=u;}else{low--;acc+=d;}}
+      const val=lo+low*w;out.trongtam=y.c<val&&x.c>val&&green;
+    }
+  }
+  // Giao Ca: phá biên 30 phút đầu phiên London / New York
+  for(const [zone,hour,minute] of [['Europe/London',8,0],['America/New_York',9,30]]){
+    const open=sessionOpen(x.t,zone,hour,minute),end=open+1800000,now=x.t+M15;
+    if(now<=end||now>end+3*H1)continue;
+    const range=a.filter(b=>b.t>=open&&b.t<end);
+    if(range.length<6)continue;
+    const R=Math.max(...range.map(b=>b.h));
+    if(x.c>R&&m.filter(b=>b.t>=end&&b.t<x.t).every(b=>b.c<=R))out.giaoca=true;
+  }
+  // Dòng Tiền: giá tạo đáy thấp hơn nhưng delta tích lũy tạo đáy cao hơn
+  if(a.at(-1).tb!==undefined){
+    let sum=0;const cvd=m.map(b=>sum+=2*b.tb-b.v),lows=swingLows(m.slice(0,-1),2,k-40);
+    if(lows.length>=2){const [p1,p2]=lows.slice(-2);out.dongtien=p2>=k-8&&p2-p1>=4&&m[p2].l<m[p1].l&&cvd[p2]>cvd[p1]&&x.c>y.h&&green;}
+  }
+  // Phá Thành: phá biên 12 giờ kèm volume, rồi retest
+  if(bull){
+    const R=Math.max(...m.slice(k-60,k-12).map(b=>b.h));
+    for(let b=k-12;b<k-1;b++)if(m[b].c>R){out.phathanh=m[b].v>1.5*vol&&held(m,R,b,tol(R))&&x.l<=R+tol(R)&&x.c>R&&green;break;}
+  }
+  return out;
 }
 
 // Mỗi bot trả 1 (long), -1 (short) hoặc 0. Kết quả xếp theo thứ tự BOTS.
@@ -86,6 +220,11 @@ export function signals(a){
       s.summit=cross(f.at(-2)-sl.at(-2),f.at(-1)-sl.at(-1));
     }
   }
+  // --- 10 bot khung 15m: chỉ xét lúc đóng nến 15 phút ---
+  if(n>=600&&(c.t+STEP)%M15===0){
+    const up=longSetups(a),down=longSetups(a.map(flip));
+    for(const id of Object.keys(up))s[id]=up[id]?1:down[id]?-1:0;
+  }
   return BOTS.map(b=>s[b.id]||0);
 }
 
@@ -110,7 +249,7 @@ export function open(a,bot,symbol,side,price,t,marks){
   const m=metrics(a,marks);
   const margin=Math.min(bot.targetMargin,RULES.perPosition,RULES.margin-m.margin,m.equity-m.margin,a.cash-m.margin);
   const fee=margin*bot.leverage*RULES.fee;
-  if(a.positions[symbol]||m.positions>=RULES.maxPositions||margin<100||Math.min(a.cash,m.equity)-m.margin<margin+fee)return null;
+  if(a.positions[symbol]||m.positions>=RULES.maxPositions||margin<RULES.perPosition/10||Math.min(a.cash,m.equity)-m.margin<margin+fee)return null;
   const entry=execution(price,side);
   const p={symbol,side,entry,qty:margin*bot.leverage/entry,margin,leverage:bot.leverage,fee,t,stop:entry*(1-side*bot.stop),take:entry*(1+side*bot.take)};
   p.liquidation=liquidation(p);

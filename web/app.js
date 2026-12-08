@@ -60,10 +60,11 @@ function renderHero(){
   const {rows,positions,season,rules}=snapshot, active=rows.some(r=>r.count||r.positions);
   const leader=rows[0], last=rows.at(-1);
   if(season)$('season-label').textContent='Mùa '+String(season.number).padStart(2,'0');
+  $('season-meta').textContent=rows.length+' bot · '+snapshot.markets.length+' cặp USDT perpetual · '+int(rules.capital)+' USDT mỗi bot';
   if(active){
     document.documentElement.style.setProperty('--leader',leader.color);
     $('headline').innerHTML='<em>'+esc(leader.name)+'</em> đang dẫn đầu với <span class="roi '+cls(leader.roi)+'">'+pct(leader.roi)+'</span>';
-  }else $('headline').innerHTML='10 bot đã vào vạch, <em>chờ lệnh đầu tiên</em>';
+  }else $('headline').innerHTML=rows.length+' bot đã vào vạch, <em>chờ lệnh đầu tiên</em>';
   const equity=rows.reduce((s,r)=>s+r.equity,0),margin=rows.reduce((s,r)=>s+r.margin,0),long=positions.filter(p=>p.side>0).length;
   const cap=rules.capital*rows.length, maxMargin=rules.margin*rows.length;
   $('facts').innerHTML='<span>Tổng vốn <b class="mono">'+int(equity)+'</b> USDT <span class="'+cls(equity-cap)+'">('+pct((equity/cap-1)*100)+')</span></span>'+
@@ -188,6 +189,9 @@ function renderRules(){
   const key=snapshot.rows.map(r=>r.id).sort().join()+snapshot.archives.length;
   if($('strategy-list').dataset.key===key)return;
   $('strategy-list').dataset.key=key;
+  const crazyCount=snapshot.rows.filter(b=>b.crazy).length;
+  $('strategy-title').textContent=snapshot.rows.length+' chiến lược';
+  $('strategy-sub').textContent=(snapshot.rows.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao';
   $('strategy-list').innerHTML=snapshot.rows.toSorted((a,b)=>a.crazy-b.crazy||a.name.localeCompare(b.name)).map(b=>'<button class="strategy" data-bot="'+esc(b.id)+'">'+avatar(b)+'<div><h3>'+esc(b.name)+crazy(b)+'</h3><small>'+esc(b.strategy)+' · '+b.leverage+'× · SL '+cash(b.stop*100)+'% · TP '+cash(b.take*100)+'%</small><p>'+esc(b.description)+'</p></div></button>').join('');
   $('archives').innerHTML=snapshot.archives.length?snapshot.archives.map(s=>'<button class="archive" data-season="'+s.number+'"><span><b>Mùa '+s.number+'</b> · '+shortDate.format(s.start)+' – '+shortDate.format(s.end)+'</span><span>Vô địch '+esc(s.winner.name)+' <b class="mono '+cls(s.winner.roi)+'">'+pct(s.winner.roi)+'</b></span></button>').join(''):'<p class="blank">Chưa có mùa nào tất toán.</p>';
 }
@@ -238,13 +242,14 @@ function drawEquity(id,rows,curves,target,opts={}){
   if(!pts.length){ctx.fillStyle=T.text;ctx.fillText('Chưa có dữ liệu đường vốn',L+6,top+12);return;}
   const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
   const x0=Math.min(...xs),x1=Math.max(x0+1,...xs);
-  let y0=Math.min(9950,...ys),y1=Math.max(10050,...ys);const sp=y1-y0;y0-=sp*.06;y1+=sp*.06;
+  const cap=snapshot?.rules.capital||1000;
+  let y0=Math.min(cap*.995,...ys),y1=Math.max(cap*1.005,...ys);const sp=y1-y0;y0-=sp*.06;y1+=sp*.06;
   const X=t=>L+(t-x0)/(x1-x0)*(R-L),Y=v=>bottom-(v-y0)/(y1-y0)*(bottom-top);
   if(!opts.compact){
     for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4;hline(ctx,L,R,Y(v),T.grid,[2,4]);ctx.fillStyle=T.text;ctx.fillText(int(v),R+8,Y(v));}
     ctx.textAlign='center';for(let i=0;i<5;i++){const t=x0+(x1-x0)*(i+.5)/5;ctx.fillStyle=T.text;ctx.fillText(x1-x0<2*DAY?timeOnly.format(t):shortDate.format(t),X(t),h-8);}ctx.textAlign='left';
   }
-  hline(ctx,L,R,Y(10000),T.ink,[4,4]);
+  hline(ctx,L,R,Y(cap),T.ink,[4,4]);
   const draw=b=>{
     const p=curves[b.id],f=opts.focus||focusLine;
     ctx.globalAlpha=f&&f!==b.id?.14:1;ctx.strokeStyle=b.color;ctx.lineWidth=f===b.id||opts.fill?2.6:1.8;ctx.lineJoin='round';
@@ -329,7 +334,7 @@ async function update(){
 $('backtest-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const btn=$('run-backtest');btn.disabled=true;btn.dataset.running='1';btn.textContent='Đang chạy…';
-  $('backtest-status').textContent='Đang tải nến lịch sử và mô phỏng 10 bot, có thể mất vài chục giây.';
+  $('backtest-status').textContent='Đang tải nến lịch sử và mô phỏng '+(snapshot?.rows.length||'')+' bot, có thể mất vài chục giây.';
   try{
     testResult=await get('/api/backtest?'+new URLSearchParams(new FormData(ev.currentTarget)));
     $('backtest-results').hidden=false;

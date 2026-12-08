@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f1e8">
-  <meta name="description" content="Đấu trường giao dịch futures mô phỏng cho 10 bot trên dữ liệu Binance.">
+  <meta name="description" content="Đấu trường giao dịch futures mô phỏng cho các bot trên dữ liệu Binance.">
   <title>Futures Arena · Đấu trường bot</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,7 +32,7 @@
   <section id="arena" class="view">
     <div class="hero">
       <div>
-        <div class="kicker"><span id="season-label">Mùa —</span><b id="season-meta">10 bot · 10 cặp USDT perpetual</b></div>
+        <div class="kicker"><span id="season-label">Mùa —</span><b id="season-meta">Đang tải…</b></div>
         <h1 id="headline">Đang tải đấu trường…</h1>
         <div class="facts" id="facts"></div>
       </div>
@@ -80,11 +80,11 @@
   <!-- BACKTEST -->
   <section id="backtest" class="view" hidden>
     <div class="hero sub">
-      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử 10 bot trên quá khứ</h1></div>
+      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1></div>
     </div>
     <section class="card bt-config">
       <form id="backtest-form">
-        <label>Thị trường<select id="backtest-pair" name="symbol" disabled><option value="all">Tất cả 10 cặp trong mùa</option></select></label>
+        <label>Thị trường<select id="backtest-pair" name="symbol" disabled><option value="all">Tất cả cặp trong mùa</option></select></label>
         <fieldset class="seg big" aria-label="Khoảng dữ liệu"><legend>Khoảng dữ liệu</legend>
           <label><input type="radio" name="days" value="7" checked><span>7 ngày</span></label>
           <label><input type="radio" name="days" value="14"><span>14 ngày</span></label>
@@ -107,11 +107,11 @@
       <div><div class="kicker"><span>Luật chơi</span><b>Cách tính điểm và giới hạn</b></div><h1>Luật đấu trường</h1></div>
     </div>
     <div class="rule-grid">
-      <article class="card rule"><span class="rule-n">01</span><h2>Mùa giải</h2><p>Một tháng theo giờ Việt Nam. Khi kết thúc, hệ thống tất toán theo giá mark mới nhất, chốt thứ hạng và mở mùa mới với 10.000 USDT ảo mỗi bot.</p><p>10 hợp đồng USDT perpetual có khối lượng 24 giờ lớn nhất lúc mở mùa. Xếp hạng theo vốn sau phí, gồm cả PnL chưa thực hiện.</p></article>
-      <article class="card rule"><span class="rule-n">02</span><h2>Ký quỹ cô lập</h2><p>Tối đa 4.000 USDT ký quỹ mỗi bot, 1.000 USDT mỗi vị thế, 4 vị thế cùng lúc và đòn bẩy 10×. Mỗi bot giữ một vị thế trên mỗi cặp.</p><p>Phí 0,05% và trượt giá 0,02% mỗi chiều, ký quỹ duy trì 0,5%. Funding và sổ lệnh không được mô phỏng.</p></article>
-      <article class="card rule"><span class="rule-n">03</span><h2>Tín hiệu và dữ liệu</h2><p>Bot đọc 40 giờ nến 5 phút đã đóng. Đấu trường khớp bằng giá mark Binance cập nhật khoảng 4 giây một lần, tạm dừng cặp nào thiếu giá mới.</p><p>Backtest dùng OHLCV. Nếu chạm cả stop và take trong một nến, stop được ưu tiên.</p></article>
+      <article class="card rule"><span class="rule-n">01</span><h2>Mùa giải</h2><p>Một tháng theo giờ Việt Nam. Khi kết thúc, hệ thống tất toán theo giá mark mới nhất, chốt thứ hạng và mở mùa mới với 1.000 USDT ảo mỗi bot.</p><p>10 hợp đồng USDT perpetual có khối lượng 24 giờ lớn nhất lúc mở mùa. Xếp hạng theo vốn sau phí, gồm cả PnL chưa thực hiện.</p></article>
+      <article class="card rule"><span class="rule-n">02</span><h2>Ký quỹ cô lập</h2><p>Tối đa 400 USDT ký quỹ mỗi bot, 100 USDT mỗi vị thế, 4 vị thế cùng lúc và đòn bẩy 10×. Mỗi bot giữ một vị thế trên mỗi cặp.</p><p>Phí 0,05% và trượt giá 0,02% mỗi chiều, ký quỹ duy trì 0,5%. Funding và sổ lệnh không được mô phỏng.</p></article>
+      <article class="card rule"><span class="rule-n">03</span><h2>Tín hiệu và dữ liệu</h2><p>Bot đọc 72 giờ nến 5 phút đã đóng; nhóm bot tên tiếng Việt gộp thành nến 15 phút và 1 giờ. Đấu trường khớp bằng giá mark Binance cập nhật khoảng 4 giây một lần, tạm dừng cặp nào thiếu giá mới.</p><p>Backtest dùng OHLCV. Nếu chạm cả stop và take trong một nến, stop được ưu tiên.</p></article>
     </div>
-    <section class="card"><div class="sec-head tight"><div><h2>10 chiến lược</h2><p>7 chiến lược phổ biến và 3 bot Crazy đòn bẩy cao</p></div></div><div id="strategy-list" class="strategy-list"></div></section>
+    <section class="card"><div class="sec-head tight"><div><h2 id="strategy-title">Chiến lược</h2><p id="strategy-sub"></p></div></div><div id="strategy-list" class="strategy-list"></div></section>
     <section class="card"><div class="sec-head tight"><div><h2>Lịch sử mùa giải</h2><p>Kết quả các mùa đã tất toán</p></div></div><div id="archives" class="archives"></div></section>
   </section>
 
