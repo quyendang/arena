@@ -1,11 +1,15 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, order, protective, signals, standings, updateRisk } from './engine.mjs';
+import { BOTS, JEV_MISSING, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, signals, standings, updateRisk } from './engine.mjs';
+import { applyDecision, askJev, candidates, dayKey, jevConfig, markSent, replayHooks, replayKey } from './jev.mjs';
 
 const BASE=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com';
 const DIR=process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ARENA_DATA_DIR || './data';
 // Đổi tên file = mở lại đấu trường từ đầu (mùa 1, 1.000 USDT mỗi bot). File cũ arena.json vẫn được giữ trên volume.
 const PATH=resolve(DIR,'arena-v2.json');
+const JEV_LOG=resolve(DIR,'jev-responses.jsonl'); // phản hồi Jev đã ghi, dùng để replay trong backtest
+const jevCfg=jevConfig();
+if(JEV_MISSING.length)console.warn('Thiếu bot gốc cho bảng Bot Jev: '+JEV_MISSING.join(', '));
 const CHARTS={'5m':STEP,'15m':900000,'1h':3600000,'4h':14400000};
 const assets=Object.fromEntries(['index.html','app.js','style.css'].map(name=>[name,readFileSync(new URL('./web/'+name,import.meta.url),'utf8')]));
 let state=null;
@@ -16,6 +20,13 @@ if(state){
   state.accounts=BOTS.map(bot=>state.accounts.find(a=>a.id===bot.id)||account(bot));
   for(const bot of BOTS)state.curves[bot.id]??=[[Date.now(),RULES.capital]];
 }
+function jevState(){
+  if(!state)return null;
+  state.jev??={startedAt:Date.now(),day:dayKey(Date.now()),used:0,calls:0,errors:0,lastError:null,log:[]};
+  if(state.jev.day!==dayKey(Date.now())){state.jev.day=dayKey(Date.now());state.jev.used=0;}
+  return state.jev;
+}
+jevState();
 const market={marks:{},observed:{},ticker:{},pricesAt:0,successfulAt:0,error:'Đang kết nối Binance Futures'};
 let lastKlines=0,lastSnapshot=0,lastTicker=0,busy=false,dirty=false;
 const chartCache=new Map(), chartInflight=new Map(), historyCache=new Map();
@@ -104,17 +115,43 @@ async function liveSignals(now){
   const reads=await Promise.allSettled(list.map(s=>fetchBars(s,'5m',{limit:LOOKBACK+2})));
   const series={};
   for(const [i,result] of reads.entries()){
-    if(result.status==='fulfilled')series[list[i]]=result.value.filter(b=>b.end<now).slice(-LOOKBACK);
+    if(result.status==='fulfilled'){series[list[i]]=result.value.filter(b=>b.end<now).slice(-LOOKBACK);lastClosedBar[list[i]]=series[list[i]].at(-1)?.t;}
   }
   for(const s of state.symbols){
     const a=series[s], b=a?.at(-1);
     if(!b||a.length<65||!fresh(s)||b.end<state.start||now-b.end>90000||state.processed[s]>=b.t)continue;
-    signals(a).forEach((side,i)=>{
-      if(side)order(state.accounts[i],BOTS[i],s,side,market.marks[s],now,market.marks).forEach(record);
-    });
+    signals(a).forEach((side,i)=>routeSignal(state.accounts[i],BOTS[i],s,side,market.marks[s],now,market.marks).forEach(record));
     state.processed[s]=b.t;dirty=true;
   }
+  jevReview(series,now);
   if(reads.some(result=>result.status==='rejected'))throw new Error('Một số cặp chưa nhận được nến mới');
+}
+let jevInflight=false;
+const lastClosedBar={}; // nến 5m đã đóng mới nhất của mỗi cặp, để kiểm tra độ mới của phản hồi Jev
+function jevNote(entry){
+  const j=jevState();j.log.unshift(entry);if(j.log.length>120)j.log.pop();dirty=true;
+  try{appendFileSync(JEV_LOG,JSON.stringify(entry)+'\n');}catch(error){console.error('Không ghi được phản hồi Jev',error.message);}
+}
+// Sau khi nến 5m đóng: chọn vị thế đủ điều kiện, gom một request, áp kết quả khi phản hồi về.
+function jevReview(series,now){
+  const j=jevState();
+  if(!jevCfg.key||jevInflight||!j)return;
+  const list=candidates(state.accounts,BOTS,s=>series[s]?.slice(-60),jevCfg,jevCfg.dailyBudget-j.used);
+  if(!list.length)return;
+  const items=list.map(c=>{markSent(c);return {...c,symbol:c.p.symbol,pid:c.p.pid,sentAt:now};});
+  j.used+=items.length;j.calls++;jevInflight=true;dirty=true;
+  askJev(items,jevCfg).then(answers=>{
+    const at=Date.now();
+    items.forEach((it,k)=>{
+      const parsed=answers[k],price=market.marks[it.symbol];
+      const res=applyDecision(it.a,it,parsed,{price,now:at,fresh:fresh(it.symbol,at),bar:lastClosedBar[it.symbol]},jevCfg);
+      if(res.event)record(res.event);
+      jevNote({key:replayKey(it.a.id,it.symbol,it.p.side,it.bar),at,bot:it.a.id,symbol:it.symbol,side:it.p.side,bar:it.bar,pid:it.pid,triggers:it.list,parsed,status:res.status,pnl:res.event?.pnl});
+    });
+  }).catch(error=>{
+    const j=jevState();j.errors++;j.lastError=error.name==='TimeoutError'?'Jev quá thời gian chờ':error.message;
+    for(const it of items)jevNote({key:replayKey(it.a.id,it.symbol,it.p.side,it.bar),at:Date.now(),bot:it.a.id,symbol:it.symbol,side:it.p.side,bar:it.bar,pid:it.pid,triggers:it.list,parsed:null,status:'error'});
+  }).finally(()=>{jevInflight=false;dirty=true;});
 }
 async function cycle(){
   if(busy)return;
@@ -163,6 +200,22 @@ async function cycle(){
     busy=false;
   }
 }
+function valueAt(curve,t){let v=curve?.[0]?.[1];for(const [x,y] of curve||[]){if(x>t)break;v=y;}return v;}
+function jevSummary(rows,now){
+  const j=jevState();
+  const pairs=BOTS.filter(b=>b.jev).map(b=>{
+    const clone=rows.find(r=>r.id===b.id),src=rows.find(r=>r.id===b.source),since=state?.curves[b.id]?.[0]?.[0]??now;
+    const base=valueAt(state?.curves[b.source],since)??RULES.capital;
+    let peak=base,dd=0;
+    for(const [t,v] of [...(state?.curves[b.source]||[]).filter(([t])=>t>=since),[now,src.equity]]){peak=Math.max(peak,v);dd=Math.max(dd,100*(peak-v)/peak);}
+    return {id:b.id,source:b.source,since,
+      jev:{roi:clone.roi,pnl:clone.pnl,drawdown:clone.drawdown,exits:clone.jevExits,count:clone.count},
+      original:{roi:(src.equity/base-1)*100,pnl:src.equity-base,drawdown:dd,count:src.count}};
+  });
+  return {enabled:Boolean(jevCfg.key),missing:JEV_MISSING,threshold:jevCfg.threshold,budget:jevCfg.dailyBudget,used:j?.used||0,day:j?.day,
+    calls:j?.calls||0,errors:j?.errors||0,lastError:j?.lastError||null,startedAt:j?.startedAt,pairs,
+    log:(j?.log||[]).slice(0,20).map(({at,bot,symbol,side,triggers,parsed,status,pnl})=>({at,bot,symbol,side,triggers,pExit:parsed?.pExit??null,choice:parsed?.choice??null,status,pnl}))};
+}
 function snapshot(){
   const now=Date.now(), marks={...state?.lastMarks};
   for(const s of state?.symbols||[])if(fresh(s,now))marks[s]=market.marks[s];
@@ -173,7 +226,7 @@ function snapshot(){
     rows:traded?rows:BOTS.map(bot=>rows.find(x=>x.id===bot.id)),
     markets:(state?.symbols||[]).map(s=>({symbol:s,mark:marks[s],fresh:fresh(s,now),...market.ticker[s]})),
     positions:accounts.flatMap(a=>Object.values(a.positions).map(p=>({...p,id:a.id,pnl:p.side*p.qty*((marks[p.symbol]||p.entry)-p.entry)}))),
-    events:recent.slice(0,60),curves:state?.curves||{},online:!market.error&&now-market.successfulAt<20000,error:market.error,updated:market.successfulAt||null,
+    events:recent.slice(0,60),curves:state?.curves||{},jev:jevSummary(rows,now),online:!market.error&&now-market.successfulAt<20000,error:market.error,updated:market.successfulAt||null,
   };
 }
 async function chart(symbol,interval){
@@ -218,7 +271,10 @@ async function runBacktest(symbols,days){
     }
     const coverage=Object.fromEntries(list.map(s=>[s,data[s].filter(c=>c.t>=start&&c.t<end).length]));
     if(symbols.some(s=>coverage[s]<2))throw new Error('Thiếu nến lịch sử cho ít nhất một cặp trong khoảng chọn');
-    const result={...backtest(symbols,data,start,end),coverage,expected:days*288};
+    let records=[];
+    try{if(existsSync(JEV_LOG))records=readFileSync(JEV_LOG,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(r=>r.parsed);}
+    catch(error){console.error('Không đọc được phản hồi Jev đã ghi',error.message);}
+    const result={...backtest(symbols,data,start,end,replayHooks(BOTS,records,jevCfg)),coverage,expected:days*288};
     if(backtestCache.size>=6)backtestCache.delete(backtestCache.keys().next().value);
     backtestCache.set(key,result);
     return result;

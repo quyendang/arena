@@ -45,13 +45,21 @@
 
     <section aria-labelledby="race-title">
       <div class="sec-head">
-        <div><h2 id="race-title">Đường đua ROI</h2><p>Vạch đen là hòa vốn. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
+        <div><h2 id="race-title">Bot gốc</h2><p>Đường đua ROI. Vạch đen là hòa vốn. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
         <div class="seg" role="group" aria-label="Khoảng ROI"><button aria-pressed="true" data-range="season">Cả mùa</button><button aria-pressed="false" data-range="day">24 giờ</button></div>
       </div>
       <div class="race" id="race">
         <div class="race-axis"><span>HẠNG</span><span>BOT</span><span class="scale" id="scale"></span><span class="r">ROI</span><span>ĐƯỜNG VỐN</span><span class="r">THẮNG</span></div>
         <div id="lanes"></div>
       </div>
+    </section>
+
+    <section class="card jev-board" aria-labelledby="jev-title">
+      <div class="sec-head tight"><div><h2 id="jev-title">Bot Jev</h2><p id="jev-sub">Đang tải…</p></div><div class="budget" id="jev-budget"></div></div>
+      <p class="jev-note">5 bản sao dùng cùng chiến lược vào lệnh, ký quỹ, đòn bẩy, SL và TP như bot gốc. Jev (TypeSafe) chỉ được quyết định thoát sớm; SL, TP và thanh lý luôn chạy trước. Số liệu bot gốc tính từ lúc bản sao bắt đầu.</p>
+      <div class="table-scroll"><table class="results jev-table"><thead><tr><th>Bản sao</th><th class="r">ROI</th><th class="r">PnL sau phí</th><th class="r">Drawdown</th><th class="r">Jev thoát sớm</th><th class="r">Chênh ROI</th></tr></thead><tbody id="jev-rows"></tbody></table></div>
+      <h3 class="jev-log-title">Lượt đánh giá gần đây</h3>
+      <div id="jev-log" class="jev-log"></div>
     </section>
 
     <section class="duo">
@@ -94,6 +102,7 @@
       </form>
       <p class="note">Lệnh khớp từ giá mở nến kế tiếp, có tính phí 0,05% và trượt giá 0,02% mỗi chiều. Danh sách cặp lấy từ mùa hiện tại nên có thể khác top 10 tại thời điểm lịch sử.</p>
       <div id="backtest-status" class="status-line" role="status"></div>
+      <div id="backtest-jev" class="status-line"></div>
     </section>
     <div id="backtest-results" hidden>
       <section class="card"><div class="sec-head tight"><div><h2>Bảng kết quả</h2><p id="coverage"></p></div><span class="unit" id="backtest-meta"></span></div><div class="table-scroll"><table class="results"><thead><tr><th>#</th><th>Bot</th><th class="r">Giá trị cuối</th><th class="r">ROI</th><th class="r">Lệnh đóng</th><th class="r">Tỉ lệ thắng</th><th class="r">Drawdown</th><th class="r">Thanh lý</th></tr></thead><tbody id="backtest-rows"></tbody></table></div></section>
