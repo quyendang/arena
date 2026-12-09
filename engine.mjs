@@ -66,7 +66,7 @@ function heikinColors(a){
 
 const M15=900000,H1=3600000,DAY=86400000;
 // Gộp nến 5m thành khung lớn hơn, chỉ giữ nến đã đủ
-function resample(a,ms){
+export function resample(a,ms){
   const out=[];
   for(const c of a){
     const t=Math.floor(c.t/ms)*ms,last=out.at(-1);
@@ -264,11 +264,14 @@ export function open(a,bot,symbol,side,price,t,marks){
   a.positions[symbol]=p;
   return {id:a.id,symbol,side,price:entry,t,type:'open'};
 }
-export function close(a,p,price,t,reason){
+export function closingFill(p,price){
   const exit=execution(price,-p.side),fee=p.qty*exit*RULES.fee;
   const net=Math.max(-p.margin,unrealized(p,exit)-fee);
+  return {exit,net,pnl:net-p.fee};
+}
+export function close(a,p,price,t,reason){
+  const {exit,net,pnl}=closingFill(p,price);
   a.cash+=net;
-  const pnl=net-p.fee;
   delete a.positions[p.symbol];
   a.count++;
   a.wins+=Number(pnl>0);

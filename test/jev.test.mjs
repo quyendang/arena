@@ -1,8 +1,9 @@
 // Chạy: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOTS, JEV_MISSING, RULES, STEP, account, backtest, open, protective, route } from '../engine.mjs';
+import { BOTS, JEV_MISSING, RULES, STEP, account, backtest, closingFill, open, protective, route } from '../engine.mjs';
 import { applyDecision, askJev, buildRequest, candidates, jevConfig, markSent, parseAnswer, replayHooks } from '../jev.mjs';
+import { LET_RUN_VERSION, letRunReport } from '../jev-let-run.mjs';
 
 const cfg=jevConfig({});
 // Nến 5m giả lập có xu hướng đổi chiều theo từng chặng, cố định seed để lặp lại được
@@ -139,4 +140,63 @@ test('nhịp gọi: giữ ≥ 10 phút, thay đổi đáng kể, 1 lần/15 phú
   assert.equal(sent.headers.authorization,'Bearer secret-key');assert.ok(!sent.body.includes('secret-key'));
   assert.equal(answers[0].choice,'EXIT_EARLY');assert.equal(answers[1].choice,'HOLD');
   assert.equal(RULES.capital,1000);
+});
+
+test('LET_RUN chỉ ghi ý định của bot thí điểm và dùng nến đã đóng',async()=>{
+  const {a,p,t0}=setup(), research=jevConfig({JEV_LET_RUN_SHADOW:'1'});
+  const price=p.entry+(p.take-p.entry)*0.8;
+  const bars=market(5,3,t0-858*STEP,price).slice(0,864)
+    .map(b=>({...b,o:price,h:price+0.1,l:price-0.1,c:price}));
+  const [review]=candidates([a],[clone],()=>bars,research,1);
+  assert.ok(review.letRun);
+  const request=buildRequest([review],research);
+  assert.ok(request.questions.p0.criteria.LET_RUN);
+  assert.ok(request.state.positions.p0.profit_extension.trend_1h);
+  assert.ok(!buildRequest(candidates([a],[clone],()=>bars,cfg,1),cfg).questions.p0.criteria.LET_RUN);
+  const [decision]=await askJev([review],research,async()=>({ok:true,json:async()=>({answers:{
+    p0:{type:'choice',choice:'LET_RUN',probabilities:{HOLD:0.1,EXIT_EARLY:0.1,LET_RUN:0.8}},
+  }})}));
+  const sent={...item(p,review.bar,review.closedAt),letRun:true};
+  const context={now:review.closedAt+1000,fresh:true,bar:review.bar,price};
+  assert.equal(applyDecision(a,sent,{...decision,pLetRun:0.79},context,research).status,'hold');
+  assert.equal(applyDecision(a,sent,decision,context,research).status,'let_run_shadow');
+  assert.equal(applyDecision(a,sent,decision,{...context,price:p.take},research).status,'stale_price');
+  assert.equal(a.positions.AAAUSDT,p,'phản hồi LET_RUN không tự đóng, kể cả khi giá đến TP');
+  assert.equal(applyDecision(a,sent,decision,{...context,bar:review.bar+STEP},research).status,'stale_data');
+  markSent(review);
+  assert.equal(candidates([a],[clone],()=>[...bars,...bars.slice(-4).map(b=>({...b,t:b.t+4*STEP}))],research,1).length,0);
+  assert.equal(protective(a,p,{o:p.take,h:p.take,l:p.take},context.now).type,'take');
+});
+
+test('replay gồng lãi dùng cùng mốc TP cho Long và Short, trailing đi một chiều',()=>{
+  const {a,p,t0}=setup();
+  for(const side of [1,-1]){
+    const symbol=p.symbol,at=t0+20*STEP+1000,flip=value=>100+side*(value-100);
+    const cand=(i,o,high,low,c)=>({t:t0+i*STEP,o:flip(o),h:side>0?high:flip(low),l:side>0?low:flip(high),c:flip(c),v:100});
+    const bars=Array.from({length:20},(_,i)=>cand(i,105,106,104,105));
+    bars.push(cand(20,109,111,109,110),cand(21,110,115,109,114),cand(22,109,116,108,115));
+    const position={...p,side,t:t0,entry:100,take:flip(110)};
+    const anchor={version:LET_RUN_VERSION,kind:'let_run_take',bot:a.id,symbol,at,price:position.take,position};
+    const review={version:LET_RUN_VERSION,bot:a.id,symbol,side,pid:p.pid,bar:t0+18*STEP,
+      at:t0+19*STEP+1000,expiresAt:t0+20*STEP,status:'let_run_shadow',parsed:{choice:'LET_RUN',pLetRun:0.8}};
+    const report=(records,end=t0+23*STEP,history=bars)=>letRunReport({[symbol]:history},t0,end,records).total;
+    const total=report([review,anchor,anchor]);
+    assert.equal(total.compared,1,'mỗi vị thế chỉ vào mẫu một lần');
+    assert.equal(total.results.fixed.pnl,closingFill(position,flip(110)).pnl);
+    assert.equal(total.results.trailing.pnl,closingFill(position,flip(109)).pnl,'gap khớp ở giá mở nến');
+    assert.deepEqual(total.results.jev,total.results.trailing);
+    assert.ok(total.results.trailing.giveback>0&&total.results.trailing.extraMinutes>0);
+    for(const invalid of [{...review,pid:'another'},{...review,at:at+1,expiresAt:at+2000},{...review,version:1}]){
+      const result=report([invalid,anchor]);
+      assert.equal(result.missing,1);
+      assert.equal(result.compared,0);
+      assert.equal(result.baselineSamples,1);
+    }
+    const hold=report([{...review,status:'hold',parsed:{choice:'HOLD'}},anchor]);
+    assert.deepEqual(hold.results.jev,hold.results.fixed);
+    assert.equal(report([review,anchor],t0+22*STEP).windowEnd,1);
+    assert.equal(report([review,anchor],undefined,bars.filter(b=>b.t!==t0+21*STEP)).missingPrices,1);
+    const ambiguous=bars.map((b,i)=>i===20?cand(20,109,111,105,110):b);
+    assert.equal(report([review,anchor],undefined,ambiguous).ambiguous,1);
+  }
 });

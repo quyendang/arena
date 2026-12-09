@@ -1,7 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BOTS, JEV_MISSING, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, signals, standings, updateRisk } from './engine.mjs';
-import { applyDecision, askJev, candidates, dayKey, jevConfig, markSent, replayHooks, replayKey } from './jev.mjs';
+import { applyDecision, askJev, candidates, dayKey, jevConfig, markSent, replayHooks, replayKey, trackPeak } from './jev.mjs';
+import { LET_RUN_VERSION, isLetRunPilot, letRunReport } from './jev-let-run.mjs';
 
 const BASE=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com';
 const DIR=process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ARENA_DATA_DIR || './data';
@@ -73,8 +74,14 @@ async function topTen(){
   if(top.length!==10)throw new Error('Chưa nhận đủ 10 cặp Binance Futures');
   return top;
 }
-function record(e){
+function record(e,position){
   if(!e)return;
+  if(jevCfg.letRunShadow&&e.type==='take'&&position&&isLetRunPilot(e.id)){
+    const {pid,t,symbol,side,entry,qty,margin,fee,take}=position;
+    jevAppend({version:LET_RUN_VERSION,kind:'let_run_take',bot:e.id,symbol,at:e.t,
+      price:e.price/(1-side*RULES.slippage),seasonEnd:state.end,
+      position:{pid,t,symbol,side,entry,qty,margin,fee,take}});
+  }
   state.events.unshift(e);
   if(state.events.length>250)state.events.pop();
   dirty=true;
@@ -117,10 +124,17 @@ async function liveSignals(now){
   for(const [i,result] of reads.entries()){
     if(result.status==='fulfilled'){series[list[i]]=result.value.filter(b=>b.end<now).slice(-LOOKBACK);lastClosedBar[list[i]]=series[list[i]].at(-1)?.t;}
   }
+  if(jevCfg.letRunShadow){
+    for(const a of state.accounts.filter(a=>isLetRunPilot(a.id))){
+      for(const p of Object.values(a.positions)){
+        if(trackPeak(p,series[p.symbol]??[]))dirty=true;
+      }
+    }
+  }
   for(const s of state.symbols){
     const a=series[s], b=a?.at(-1);
     if(!b||a.length<65||!fresh(s)||b.end<state.start||now-b.end>90000||state.processed[s]>=b.t)continue;
-    signals(a).forEach((side,i)=>routeSignal(state.accounts[i],BOTS[i],s,side,market.marks[s],now,market.marks).forEach(record));
+    signals(a).forEach((side,i)=>routeSignal(state.accounts[i],BOTS[i],s,side,market.marks[s],now,market.marks).forEach(event=>record(event)));
     state.processed[s]=b.t;dirty=true;
   }
   jevReview(series,now);
@@ -128,15 +142,24 @@ async function liveSignals(now){
 }
 let jevInflight=false;
 const lastClosedBar={}; // nến 5m đã đóng mới nhất của mỗi cặp, để kiểm tra độ mới của phản hồi Jev
+function jevAppend(entry){
+  try{appendFileSync(JEV_LOG,JSON.stringify(entry)+'\n');}
+  catch(error){console.error('Không ghi được dữ liệu Jev',error.message);}
+}
 function jevNote(entry){
   const j=jevState();j.log.unshift(entry);if(j.log.length>120)j.log.pop();dirty=true;
-  try{appendFileSync(JEV_LOG,JSON.stringify(entry)+'\n');}catch(error){console.error('Không ghi được phản hồi Jev',error.message);}
+  jevAppend(entry);
+}
+function reviewLog(it,at,parsed,status,pnl){
+  return {key:replayKey(it.a.id,it.symbol,it.p.side,it.bar),at,bot:it.a.id,symbol:it.symbol,side:it.p.side,bar:it.bar,
+    pid:it.pid,triggers:it.list,parsed,status,pnl,
+    ...(it.letRun?{version:LET_RUN_VERSION,expiresAt:Math.min(it.sentAt+jevCfg.maxAgeMs+1,it.bar+2*STEP)}:{})};
 }
 // Sau khi nến 5m đóng: chọn vị thế đủ điều kiện, gom một request, áp kết quả khi phản hồi về.
 function jevReview(series,now){
   const j=jevState();
   if(!jevCfg.key||jevInflight||!j)return;
-  const list=candidates(state.accounts,BOTS,s=>series[s]?.slice(-60),jevCfg,jevCfg.dailyBudget-j.used);
+  const list=candidates(state.accounts,BOTS,s=>series[s],jevCfg,jevCfg.dailyBudget-j.used);
   if(!list.length)return;
   const items=list.map(c=>{markSent(c);return {...c,symbol:c.p.symbol,pid:c.p.pid,sentAt:now};});
   j.used+=items.length;j.calls++;jevInflight=true;dirty=true;
@@ -145,12 +168,12 @@ function jevReview(series,now){
     items.forEach((it,k)=>{
       const parsed=answers[k],price=market.marks[it.symbol];
       const res=applyDecision(it.a,it,parsed,{price,now:at,fresh:fresh(it.symbol,at),bar:lastClosedBar[it.symbol]},jevCfg);
-      if(res.event)record(res.event);
-      jevNote({key:replayKey(it.a.id,it.symbol,it.p.side,it.bar),at,bot:it.a.id,symbol:it.symbol,side:it.p.side,bar:it.bar,pid:it.pid,triggers:it.list,parsed,status:res.status,pnl:res.event?.pnl});
+      if(res.event)record(res.event,it.p);
+      jevNote(reviewLog(it,at,parsed,res.status,res.event?.pnl));
     });
   }).catch(error=>{
     const j=jevState();j.errors++;j.lastError=error.name==='TimeoutError'?'Jev quá thời gian chờ':error.message;
-    for(const it of items)jevNote({key:replayKey(it.a.id,it.symbol,it.p.side,it.bar),at:Date.now(),bot:it.a.id,symbol:it.symbol,side:it.p.side,bar:it.bar,pid:it.pid,triggers:it.list,parsed:null,status:'error'});
+    for(const it of items)jevNote(reviewLog(it,Date.now(),null,'error'));
   }).finally(()=>{jevInflight=false;dirty=true;});
 }
 async function cycle(){
@@ -166,7 +189,7 @@ async function cycle(){
       for(const p of Object.values(a.positions)){
         if(!fresh(p.symbol,now))continue;
         const price=market.marks[p.symbol];
-        record(protective(a,p,{o:price,h:price,l:price},now));
+        record(protective(a,p,{o:price,h:price,l:price},now),p);
       }
     }
     if(now-lastKlines>=12000 && now<state.end){
@@ -219,8 +242,10 @@ function jevSummary(rows,now){
       original:{roi:(src.equity/base-1)*100,pnl:src.equity-base,drawdown:dd,count:src.count}};
   });
   return {enabled:Boolean(jevCfg.key),missing:JEV_MISSING,threshold:jevCfg.threshold,budget:jevCfg.dailyBudget,used:j?.used||0,day:j?.day,
+    letRunShadow:jevCfg.letRunShadow,letRunThreshold:jevCfg.letRunThreshold,
     calls:j?.calls||0,errors:j?.errors||0,lastError:j?.lastError||null,startedAt:j?.startedAt,pairs,
-    log:(j?.log||[]).slice(0,20).map(({at,bot,symbol,side,triggers,parsed,status,pnl})=>({at,bot,symbol,side,triggers,pExit:parsed?.pExit??null,choice:parsed?.choice??null,status,pnl}))};
+    log:(j?.log||[]).slice(0,20).map(({at,bot,symbol,side,triggers,parsed,status,pnl})=>({at,bot,symbol,side,triggers,
+      pExit:parsed?.pExit??null,pLetRun:parsed?.pLetRun??null,choice:parsed?.choice??null,status,pnl}))};
 }
 function snapshot(){
   const now=Date.now(), marks={...state?.lastMarks};
@@ -279,9 +304,18 @@ async function runBacktest(symbols,days){
     const coverage=Object.fromEntries(list.map(s=>[s,data[s].filter(c=>c.t>=start&&c.t<end).length]));
     if(symbols.some(s=>coverage[s]<2))throw new Error('Thiếu nến lịch sử cho ít nhất một cặp trong khoảng chọn');
     let records=[];
-    try{if(existsSync(JEV_LOG))records=readFileSync(JEV_LOG,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(r=>r.parsed);}
+    try{
+      if(existsSync(JEV_LOG)){
+        for(const line of readFileSync(JEV_LOG,'utf8').split('\n').filter(Boolean)){
+          try{records.push(JSON.parse(line));}
+          catch{console.warn('Bỏ qua một dòng nhật ký Jev không hợp lệ');}
+        }
+      }
+    }
     catch(error){console.error('Không đọc được phản hồi Jev đã ghi',error.message);}
-    const result={...backtest(symbols,data,start,end,replayHooks(BOTS,records,jevCfg)),coverage,expected:days*288};
+    records=records.filter(r=>r&&typeof r==='object');
+    const result={...backtest(symbols,data,start,end,replayHooks(BOTS,records.filter(r=>r.parsed),jevCfg)),
+      letRun:letRunReport(data,start,end,records),coverage,expected:days*288};
     if(backtestCache.size>=6)backtestCache.delete(backtestCache.keys().next().value);
     backtestCache.set(key,result);
     return result;

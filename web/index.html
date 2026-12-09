@@ -116,6 +116,16 @@
       <div id="backtest-jev" class="status-line"></div>
     </section>
     <div id="backtest-results" hidden>
+      <section class="card" aria-labelledby="let-run-title" hidden id="backtest-let-run">
+        <div class="sec-head tight"><div><h2 id="let-run-title">Mô phỏng gồng lãi Jev</h2><p id="let-run-summary"></p></div></div>
+        <div class="table-scroll">
+          <table class="results">
+            <thead><tr><th>Bot</th><th class="r">Mẫu ghép</th><th class="r">TP cố định</th><th class="r">Trailing tự động</th><th class="r">Jev chọn</th></tr></thead>
+            <tbody id="let-run-rows"></tbody>
+          </table>
+        </div>
+        <p id="let-run-baseline" class="status-line"></p>
+      </section>
       <section class="card"><div class="sec-head tight"><div><h2>Bảng kết quả</h2><p id="coverage"></p></div><span class="unit" id="backtest-meta"></span></div><div class="table-scroll"><table class="results"><thead><tr><th>#</th><th>Bot</th><th class="r">Giá trị cuối</th><th class="r">ROI</th><th class="r">Lệnh đóng</th><th class="r">Tỉ lệ thắng</th><th class="r">Drawdown</th><th class="r">Thanh lý</th></tr></thead><tbody id="backtest-rows"></tbody></table></div></section>
       <section class="card equity"><div class="sec-head tight"><div><h2>So sánh đường vốn</h2><p>Bấm tên bot để ẩn/hiện.</p></div><span class="unit">USDT</span></div><div class="chart"><canvas id="backtest-equity" role="img" aria-label="Đường vốn backtest"></canvas></div><div class="legend" id="backtest-legend"></div></section>
     </div>

@@ -189,7 +189,7 @@ function renderFeed(){
 }
 
 /* ---------- bảng Bot Jev ---------- */
-const jevStatus={exit:'Đã đóng sớm',hold:'Giữ vị thế',protected:'SL/TP xử lý trước',stale_position:'Vị thế đã đổi, bỏ qua',stale_data:'Dữ liệu cũ, bỏ qua',invalid:'Phản hồi không hợp lệ, giữ',error:'Lỗi API, giữ theo luật gốc'};
+const jevStatus={exit:'Đã đóng sớm',hold:'Giữ vị thế',protected:'SL/TP xử lý trước',stale_position:'Vị thế đã đổi, bỏ qua',stale_data:'Dữ liệu cũ, bỏ qua',stale_price:'Giá đã chạm ngưỡng thoát',let_run_shadow:'Đề xuất gồng lãi · mô phỏng',invalid:'Phản hồi không hợp lệ, giữ',error:'Lỗi API, giữ theo luật gốc'};
 function renderJev(){
   const j=snapshot.jev;if(!j)return;
   const used=Math.min(j.used,j.budget);
@@ -207,7 +207,8 @@ function renderJev(){
   }).join('');
   $('jev-log').innerHTML=j.log.length?j.log.map(e=>{
     const b=bot(e.bot);
-    return '<div class="jev-ev"><span class="mono">'+timeOnly.format(e.at)+'</span><span><b>'+esc(b?.name||e.bot)+'</b> · '+esc(base(e.symbol))+' '+side(e.side)+'<small>'+esc((e.triggers||[]).join(' · '))+'</small></span><span class="mono r">'+(e.pExit==null?'—':'P(thoát) '+cash(e.pExit))+'<small class="st-'+esc(e.status)+'">'+esc(e.status==='exit'?jevLabel(e.pnl):jevStatus[e.status]||e.status)+'</small></span></div>';
+    const confidence=e.choice==='LET_RUN'?'P(gồng) '+cash(e.pLetRun):e.pExit==null?'—':'P(thoát) '+cash(e.pExit);
+    return '<div class="jev-ev"><span class="mono">'+timeOnly.format(e.at)+'</span><span><b>'+esc(b?.name||e.bot)+'</b> · '+esc(base(e.symbol))+' '+side(e.side)+'<small>'+esc((e.triggers||[]).join(' · '))+'</small></span><span class="mono r">'+confidence+'<small class="st-'+esc(e.status)+'">'+esc(e.status==='exit'?jevLabel(e.pnl):jevStatus[e.status]||e.status)+'</small></span></div>';
   }).join(''):'<p class="blank">Chưa có lượt đánh giá nào. Jev chỉ được hỏi khi bản sao có vị thế mở ≥ 10 phút và giá hoặc nến có thay đổi đáng kể.</p>';
 }
 
@@ -358,9 +359,33 @@ async function update(){
 }
 
 /* ---------- sự kiện ---------- */
+function renderLetRun(report){
+  $('backtest-let-run').hidden=!report;
+  if(!report)return;
+  const t=report.total;
+  $('let-run-summary').textContent=(t.compared?'Trailing '+report.atrMultiplier+' × ATR. ':'Chưa đủ dữ liệu đánh giá gồng lãi. ')+
+    int(t.matched)+'/'+int(t.tp)+' lần chạm TP có phản hồi khớp · '+int(t.missing)+' thiếu phản hồi · '+
+    int(t.ambiguous)+' nến chưa rõ thứ tự · '+int(t.missingPrices)+' thiếu nến · '+int(t.windowEnd)+' chưa thoát khi hết cửa sổ.';
+  $('let-run-rows').innerHTML=[...report.rows,t].map(row=>{
+    const cell=key=>{
+      const {pnl,giveback,extraMinutes}=row.results[key];
+      if(!row.compared)return '<td class="r">—</td>';
+      return '<td class="r mono"><b class="'+cls(pnl)+'">'+signed(pnl)+' USDT</b><small>Trả lại '+cash(giveback)+
+        ' USDT · +'+cash(extraMinutes/row.compared)+' phút TB</small></td>';
+    };
+    return '<tr><th scope="row">'+esc(row.name)+'</th><td class="r mono">'+int(row.compared)+'/'+int(row.tp)+
+      '<small>'+int(row.reviews)+' lượt hỏi · '+int(row.letRun)+' gồng</small></td>'+
+      cell('fixed')+cell('trailing')+cell('jev')+'</tr>';
+  }).join('');
+  $('let-run-baseline').textContent=t.baselineSamples?
+    'Tất cả '+int(t.baselineSamples)+' lệnh mô phỏng đủ dữ liệu giá: TP cố định '+signed(t.baselineFixedPnl)+
+    ' USDT · trailing tự động '+signed(t.baselineTrailingPnl)+' USDT.':'';
+}
+
 $('backtest-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const btn=$('run-backtest');btn.disabled=true;btn.dataset.running='1';btn.textContent='Đang chạy…';
+  $('backtest-let-run').hidden=true;
   $('backtest-status').textContent='Đang tải nến lịch sử và mô phỏng '+(snapshot?.rows.length||'')+' bot, có thể mất vài chục giây.';
   try{
     testResult=await get('/api/backtest?'+new URLSearchParams(new FormData(ev.currentTarget)));
@@ -371,6 +396,7 @@ $('backtest-form').addEventListener('submit',async ev=>{
     $('coverage').textContent=missing.length?'Thiếu nến: '+missing.map(([s,n])=>s+' '+int(n)+'/'+int(testResult.expected)).join(' · '):int(testResult.bars)+' mốc nến 5 phút';
     $('backtest-rows').innerHTML=resultRows(testResult.rows);
     $('backtest-jev').textContent=testResult.jev?.note||'';
+    renderLetRun(testResult.letRun);
     $('backtest-legend').dataset.key='';legend('backtest-legend',testResult.rows,'test');drawAll();
   }catch(e){$('backtest-status').textContent=e.message;}
   finally{btn.textContent='Chạy backtest';delete btn.dataset.running;btn.disabled=!snapshot?.markets.length;}

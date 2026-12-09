@@ -1,6 +1,7 @@
 // Jev (TypeSafe System One) chỉ quyết định thoát sớm cho các bản sao trong bảng "Bot Jev".
 // Vào lệnh, sizing, SL/TP, thanh lý, giá khớp, phí và trượt giá vẫn do engine.mjs xử lý.
-import { RULES, STEP, close, protective } from './engine.mjs';
+import { STEP, close, closingFill, protective, resample } from './engine.mjs';
+import { LET_RUN_VERSION, isLetRunPilot, trailingStop, wilderAtr } from './jev-let-run.mjs';
 
 const num=(v,d)=>{const n=Number(v);return Number.isFinite(n)&&v!==''&&v!==undefined?n:d;};
 export function jevConfig(env=process.env){
@@ -15,6 +16,8 @@ export function jevConfig(env=process.env){
     dailyBudget:num(env.JEV_DAILY_BUDGET,60),         // lượt đánh giá vị thế mỗi ngày cho cả 5 bot
     timeoutMs:num(env.JEV_TIMEOUT_MS,8000),
     maxAgeMs:num(env.JEV_MAX_AGE_MS,90000),           // phản hồi quá hạn này thì bỏ
+    letRunShadow:env.JEV_LET_RUN_SHADOW==='1',
+    letRunThreshold:num(env.JEV_LET_RUN_THRESHOLD,0.80),
   };
 }
 export const dayKey=t=>new Date(t+7*3600000).toISOString().slice(0,10); // ngày theo giờ Việt Nam
@@ -25,8 +28,7 @@ const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
 const r2=v=>Math.round(v*100)/100;
 // PnL sau phí nếu đóng ở price: trượt giá + phí đóng + phí mở đã trả
 export function netIfClosed(p,price){
-  const exit=price*(1-p.side*RULES.slippage);
-  return Math.max(-p.margin,p.side*p.qty*(exit-p.entry)-p.qty*exit*RULES.fee)-p.fee;
+  return closingFill(p,price).pnl;
 }
 function ema(values,n){const k=2/(n+1);let e=values[0];const out=[e];for(let i=1;i<values.length;i++){e+=(values[i]-e)*k;out.push(e);}return out;}
 
@@ -54,20 +56,67 @@ export function candidates(accounts,bots,barsOf,cfg,remaining){
   accounts.forEach((a,i)=>{
     if(!bots[i].jev)return;
     for(const p of Object.values(a.positions)){
-      const bars=barsOf(p.symbol);
-      if(!bars||bars.length<25)continue;
+      const history=barsOf(p.symbol);
+      if(!history||history.length<25)continue;
+      const bars=history.slice(-60);
       const x=bars.at(-1),closedAt=x.t+STEP;
       if(closedAt-p.t<cfg.minHoldMs)continue;
       if(p.jev?.bar===x.t)continue;                               // không gửi lại trên cùng một nến
       if(p.jev?.at&&closedAt-p.jev.at<cfg.cooldownMs)continue;    // cooldown mỗi vị thế
       const tr=triggers(p,bars,cfg);
-      if(tr.list.length)out.push({a,bot:bots[i],p,bars,bar:x.t,closedAt,...tr});
+      const letRun=Boolean(cfg.letRunShadow&&isLetRunPilot(bots[i].id)&&!p.jev?.letRunSent&&
+        tr.tp>=0.75&&tr.tp<1&&netIfClosed(p,x.c)>0);
+      if(letRun)tr.list.push('Đánh giá gồng lãi trước TP');
+      if(tr.list.length)out.push({a,bot:bots[i],p,bars,history:letRun?history:null,letRun,bar:x.t,closedAt,...tr});
     }
   });
   return out.sort((u,v)=>v.priority-u.priority).slice(0,Math.max(0,remaining)); // ưu tiên vị thế gần SL/TP hơn
 }
 // Đánh dấu đã đánh giá ngay khi gửi (kể cả khi API lỗi) để giữ cooldown
-export function markSent(c){c.p.jev={bar:c.bar,at:c.closedAt,bandSL:Math.max(c.bandSL,c.p.jev?.bandSL||0),bandTP:Math.max(c.bandTP,c.p.jev?.bandTP||0),n:(c.p.jev?.n||0)+1};}
+export function markSent(c){
+  const last=c.p.jev;
+  c.p.jev={bar:c.bar,at:c.closedAt,bandSL:Math.max(c.bandSL,last?.bandSL||0),
+    bandTP:Math.max(c.bandTP,last?.bandTP||0),n:(last?.n||0)+1,
+    letRunSent:Boolean(c.letRun||last?.letRunSent)};
+}
+
+function trend(bars,interval){
+  const frames=resample(bars,interval);
+  if(frames.length<21)return null;
+  const closes=frames.map(b=>b.c),values=ema(closes,20),last=frames.at(-1),prev=frames.at(-2);
+  return {ema20_slope_pct:r2(pct(values.at(-1),values.at(-2))),
+    close_vs_ema20_pct:r2(pct(last.c,values.at(-1))),
+    high_change_pct:r2(pct(last.h,prev.h)),low_change_pct:r2(pct(last.l,prev.l))};
+}
+
+export function trackPeak(p,bars){
+  if(!bars.length)return false;
+  const prev=p.letRunPeak, first=Math.max(p.t,prev?.through??p.t);
+  if(prev&&bars.at(-1).t<first)return false;
+  let covered=(prev?.covered??true);
+  let expected=Math.ceil(first/STEP)*STEP;
+  let peak=prev?.price??p.entry;
+  for(const bar of bars){
+    if(bar.t<first)continue;
+    if(bar.t!==expected)covered=false;
+    expected=bar.t+STEP;
+    const extreme=p.side>0?bar.h:bar.l;
+    if(p.side*(extreme-peak)>0)peak=extreme;
+  }
+  p.letRunPeak={price:peak,covered,through:bars.at(-1).t+STEP};
+  return true;
+}
+
+function profitExtension(c,net){
+  const {p,history}=c,atr=wilderAtr(history),stop=trailingStop(p,p.take,atr);
+  const copy={...p};
+  trackPeak(copy,history);
+  const peak=copy.letRunPeak;
+  const best=peak?.covered?Math.max(net,netIfClosed(p,peak.price)):null;
+  return {trend_15m:trend(history,3*STEP),trend_1h:trend(history,12*STEP),wilder_atr_14:atr,
+    best_pnl_after_fees_usdt:best===null?null:r2(best),giveback_usdt:best===null?null:r2(best-net),
+    estimated_trailing_pnl_usdt:stop===null?null:r2(netIfClosed(p,stop))};
+}
 
 export function positionState(c){
   const {p,bot,bars}=c,x=bars.at(-1),price=x.c,net=netIfClosed(p,price);
@@ -80,6 +129,7 @@ export function positionState(c){
     price_to_stop_loss_pct:r2(Math.abs(pct(p.stop,price))),price_to_take_profit_pct:r2(Math.abs(pct(p.take,price))),
     progress_toward_stop_loss_pct:Math.round(Math.max(0,c.sl)*100),progress_toward_take_profit_pct:Math.round(Math.max(0,c.tp)*100),
     review_triggers:c.list,
+    ...(c.letRun?{profit_extension:profitExtension(c,net)}:{}),
     closed_5m_candles:{
       return_last_15m_pct:r2(pct(price,bars.at(-4).c)),return_last_60m_pct:r2(pct(price,bars.at(-13).c)),
       atr_12_pct:r2(100*avg(bars.slice(-12).map(b=>b.h-b.l))/price),
@@ -93,20 +143,26 @@ const CRITERIA={
   HOLD:'Keep the position open. Its fixed stop-loss and take-profit stay in charge; nothing in the closed candles shows the trade idea has failed.',
   EXIT_EARLY:'Close the position now at market, before stop-loss or take-profit, because the closed candles show momentum has turned against the position or the remaining reward no longer justifies the risk of reaching the stop-loss.',
 };
+const LET_RUN='If the original take-profit is reached, let the winning trade continue behind a trailing stop. Choose this when the closed 15m and 1h trends and price structure support continuation and the likely extra upside warrants the giveback risk. HOLD keeps the original take-profit.';
 // Gom mọi vị thế vào một request; mỗi vị thế một câu hỏi Choice riêng, trả kết quả riêng
 export function buildRequest(items,cfg){
   const state={context:'Simulated USDT perpetual futures. Each entry in `positions` is one open position held by a rule-based bot. Prices and volumes come from closed 5-minute candles. PnL already includes estimated fees and slippage.',positions:{}},questions={};
   items.forEach((c,i)=>{
     const k='p'+i;state.positions[k]=positionState(c);
-    questions[k]={type:'choice',instructions:'For the position `positions.'+k+'`, should the bot keep holding it under its stop-loss and take-profit, or close it early right now?',criteria:CRITERIA};
+    const decision=c.letRun?'keep its original take-profit, close early now, or let profit run after the original take-profit is reached?':'keep holding it under its stop-loss and take-profit, or close it early right now?';
+    questions[k]={type:'choice',instructions:'For the position `positions.'+k+'`, should the bot '+decision,
+      criteria:c.letRun?{...CRITERIA,LET_RUN}:CRITERIA};
   });
   return {model:cfg.model,state,questions};
 }
-export function parseAnswer(ans){
-  if(!ans||ans.type!=='choice'||!['HOLD','EXIT_EARLY'].includes(ans.choice))return null;
+export function parseAnswer(ans,letRun=false){
+  if(!ans||ans.type!=='choice'||!['HOLD','EXIT_EARLY',...(letRun?['LET_RUN']:[])].includes(ans.choice))return null;
   const pr=ans.probabilities||{},pExit=Number(pr.EXIT_EARLY),pHold=Number(pr.HOLD);
   if(!(pExit>=0&&pExit<=1)||!(pHold>=0&&pHold<=1))return null;
-  return {choice:ans.choice,pExit,pHold};
+  if(!letRun)return {choice:ans.choice,pExit,pHold};
+  const pLetRun=Number(pr.LET_RUN);
+  if(!(pLetRun>=0&&pLetRun<=1))return null;
+  return {choice:ans.choice,pExit,pHold,pLetRun};
 }
 export const wantsExit=(parsed,cfg)=>Boolean(parsed&&parsed.choice==='EXIT_EARLY'&&parsed.pExit>=cfg.threshold);
 
@@ -114,7 +170,7 @@ export async function askJev(items,cfg,fetchImpl=fetch){
   const r=await fetchImpl(cfg.url,{method:'POST',headers:{authorization:'Bearer '+cfg.key,'content-type':'application/json'},body:JSON.stringify(buildRequest(items,cfg)),signal:AbortSignal.timeout(cfg.timeoutMs)});
   if(!r.ok)throw new Error('Jev HTTP '+r.status);
   const d=await r.json();
-  return items.map((_,i)=>parseAnswer(d?.answers?.['p'+i]));
+  return items.map((item,i)=>parseAnswer(d?.answers?.['p'+i],item.letRun));
 }
 
 // Áp một quyết định. Kiểm tra lại ID vị thế, độ mới, rồi SL/TP/thanh lý trước khi đóng.
@@ -122,6 +178,14 @@ export function applyDecision(a,item,parsed,ctx,cfg){
   const p=a.positions[item.symbol];
   if(!p||p.pid!==item.pid)return {status:'stale_position'};
   if(!ctx.fresh||ctx.bar!==item.bar||ctx.now-item.sentAt>cfg.maxAgeMs)return {status:'stale_data'};
+  if(parsed?.choice==='LET_RUN'){
+    if(!item.letRun||!cfg.letRunShadow)return {status:'invalid'};
+    if(ctx.now>=item.bar+2*STEP)return {status:'stale_data'};
+    if(p.side*(ctx.price-p.take)>=0||p.side*(ctx.price-p.stop)<=0||p.side*(ctx.price-p.liquidation)<=0){
+      return {status:'stale_price'};
+    }
+    return {status:parsed.pLetRun>=cfg.letRunThreshold?'let_run_shadow':'hold'};
+  }
   const guard=protective(a,p,{o:ctx.price,h:ctx.price,l:ctx.price},ctx.now);
   if(guard)return {status:'protected',event:guard};
   if(!parsed)return {status:'invalid'};
@@ -149,13 +213,14 @@ export function replayHooks(bots,records,cfg){
       pending=[];return events;
     },
     atClose({accounts,t,closed}){
-      const day=dayKey(t),used=budget[day]||0,list=candidates(accounts,bots,closed,cfg,cfg.dailyBudget-used);
+      const day=dayKey(t),used=budget[day]||0,list=candidates(accounts,bots,closed,{...cfg,letRunShadow:false},cfg.dailyBudget-used);
       budget[day]=used+list.length;
       for(const c of list){
         markSent(c);stats.reviews++;
         const rec=lookup(replayKey(c.a.id,c.p.symbol,c.p.side,c.bar));
-        if(!rec){stats.missing++;continue;}
+        if(!rec||(rec.version===LET_RUN_VERSION&&!['hold','exit','let_run_shadow'].includes(rec.status))){stats.missing++;continue;}
         stats.replayed++;
+        if(rec.parsed?.choice==='LET_RUN')continue;
         pending.push({index:accounts.indexOf(c.a),symbol:c.p.symbol,pid:c.p.pid,bar:c.bar,sentAt:t,parsed:rec.parsed});
       }
     },

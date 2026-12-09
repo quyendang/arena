@@ -172,6 +172,12 @@ td.num,th.r,td.r{text-align:right}
 .results td:nth-child(1){font-weight:800;font-size:18px;width:40px}
 .results .botcell{display:flex;align-items:center;gap:10px;font-weight:700}
 .results .av{width:26px;height:26px;font-size:12px;border-width:1.5px}
+#backtest-let-run th{font-size:14px;color:var(--ink2)}
+#backtest-let-run tbody th{font-weight:700;color:var(--ink);text-transform:none}
+#backtest-let-run td small{display:block;color:var(--ink2);font-size:14px;white-space:nowrap}
+#backtest-let-run .status-line{font-size:14px}
+#backtest-let-run .pos{color:#007456}
+#backtest-let-run .neg{color:#b02c20}
 
 /* rules */
 .rule-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
