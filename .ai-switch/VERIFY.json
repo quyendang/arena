@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "records": [
+    {
+      "id": "V-1",
+      "taskId": null,
+      "criteria": [],
+      "kind": "test",
+      "cwd": ".",
+      "scopeNote": "",
+      "scopePaths": null,
+      "env": "node v25.4.0 darwin",
+      "timestamp": "2026-12-09T01:39:44.012Z",
+      "revision": "9681ef694dfd3345d5df0235f3388f978274a95a",
+      "fingerprint": "7a79c157d82f826a",
+      "fpv": 2,
+      "provenance": "executed",
+      "result": "pass",
+      "command": "npm test",
+      "exitCode": 0,
+      "timedOut": false,
+      "logSha": "1df596dbe3dea7f43d8c0871da9a788fd1bbd759818440bb5664b238096c4ed2",
+      "evidence": ".ai-switch/local/logs/V-1.log (machine-local, not committed)",
+      "durationMs": 3230
+    }
+  ]
+}
