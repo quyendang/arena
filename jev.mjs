@@ -9,7 +9,7 @@ export function jevConfig(env=process.env){
     key:env.JEV_API_KEY||'',
     url:env.JEV_API_URL||'https://api.typesafe.ai/v1/systemone',
     model:env.JEV_MODEL||'jev-latest',
-    threshold:num(env.JEV_EXIT_THRESHOLD,0.75),      // xác suất EXIT_EARLY tối thiểu
+    threshold:num(env.JEV_EXIT_THRESHOLD,0.80),      // xác suất EXIT_EARLY tối thiểu
     minHoldMs:num(env.JEV_MIN_HOLD_MIN,10)*60000,     // lần xét đầu sau khi mở ít nhất 10 phút
     cooldownMs:num(env.JEV_COOLDOWN_MIN,15)*60000,    // tối đa 1 lần đánh giá mỗi vị thế trong 15 phút
     progress:num(env.JEV_PROGRESS,0.5),               // đi được 50% quãng đường tới SL hoặc TP

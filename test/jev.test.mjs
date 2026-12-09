@@ -99,8 +99,8 @@ test('phản hồi đến muộn không đóng nhầm vị thế', ()=>{
   assert.equal(applyDecision(a,fresh,exit,{price,now:t0+STEP+1000,fresh:true,bar:t0+2*STEP},cfg).status,'stale_data','đã có nến mới');
   assert.equal(applyDecision(a,fresh,exit,{price,now:t0+STEP+cfg.maxAgeMs+1,fresh:true,bar:t0+STEP},cfg).status,'stale_data','quá hạn');
   assert.equal(applyDecision(a,fresh,exit,{price,now:t0+STEP+1000,fresh:false,bar:t0+STEP},cfg).status,'stale_data','giá mark cũ');
-  assert.equal(applyDecision(a,fresh,{...exit,pExit:0.74},{price,now:t0+STEP+1000,fresh:true,bar:t0+STEP},cfg).status,'hold','dưới ngưỡng 0,75');
-  const done=applyDecision(a,fresh,exit,{price,now:t0+STEP+1000,fresh:true,bar:t0+STEP},cfg);
+  assert.equal(applyDecision(a,fresh,{...exit,pExit:0.79},{price,now:t0+STEP+1000,fresh:true,bar:t0+STEP},cfg).status,'hold','dưới ngưỡng 0,80');
+  const done=applyDecision(a,fresh,{...exit,pExit:0.80},{price,now:t0+STEP+1000,fresh:true,bar:t0+STEP},cfg);
   assert.equal(done.status,'exit');assert.equal(done.event.type,'jev_exit');assert.equal(a.jevExits,1);
 });
 
