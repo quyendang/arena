@@ -23,7 +23,7 @@ const jevTag=b=>b.jev?'<span class="jev-tag">JEV</span>':'';
 const reasonName={reverse:'Đảo chiều',stop:'Dừng lỗ',take:'Chốt lời',liquidation:'Thanh lý',season_end:'Tất toán mùa',backtest_end:'Kết thúc'};
 const DAY=86400000;
 
-let eqGroup='base',snapshot=null,lastFail=false,view='arena',range='season',activity='events',pair='',interval='15m';
+let snapshot=null,lastFail=false,view='arena',range='season',activity='events',pair='',interval='15m';
 let chart=null,chartKey='',chartReq=0,hover=null,candleHit=null,testResult=null,focusLine=null;
 const hidden={live:new Set(),test:new Set()};
 
@@ -63,7 +63,7 @@ function renderCuTy(){
   $('cuty-budget').textContent=j.used+'/'+j.budget+' lượt OpenAI hôm nay';
   $('cuty-status').textContent=!j.configured?'Cần thêm OPENAI_API_KEY trên Railway.':!j.criticConfigured?'Cần JEV_API_KEY.':!j.enabled?'Bot đang tắt.':(j.status==='analyzing'?'Đang phân tích':j.status==='error'?'Lỗi đánh giá':j.status==='budget_exhausted'?'Hết ngân sách hôm nay':j.status==='waiting'?'Đang chờ dữ liệu':'Trạng thái: '+j.status)+' · '+j.model;
   $('cuty-plan').textContent=(j.joinedAt?'Tham gia từ '+fullDate.format(j.joinedAt)+'. ':'')+(j.nextAt?'Đánh giá lại: '+fullDate.format(j.nextAt)+'. ':'')+(j.watch?'Theo dõi '+j.watch.symbol+' tại '+price(j.watch.price)+'. ':'')+(j.lesson?'Bài học: '+j.lesson:'');
-  $('cuty-log').innerHTML=j.log.length?j.log.map(x=>'<div class="jev-note"><b>'+esc(x.decision?.action||'ERROR')+' '+esc(x.decision?.symbol||'')+'</b> · '+esc(x.status)+' · '+timeOnly.format(x.at)+'<p>'+esc(x.decision?.reason||x.reason||'')+'</p><small>'+esc(x.critic?'Jev: '+x.critic.choice+(x.critic.confidence==null?'':' '+Math.round(x.critic.confidence*100)+'%'):'Không cần Jev')+(x.reason?' · '+x.reason:'')+'</small></div>').join(''):'<p class="blank">Chưa có quyết định AI.</p>';
+  $('cuty-log').innerHTML=j.log.length?j.log.map(x=>'<div class="cuty-note"><b>'+esc(x.decision?.action||'ERROR')+' '+esc(x.decision?.symbol||'')+'</b> · '+esc(x.status)+' · '+timeOnly.format(x.at)+'<p>'+esc(x.decision?.reason||x.reason||'')+'</p><small>'+esc(x.critic?'Jev: '+x.critic.choice+(x.critic.confidence==null?'':' '+Math.round(x.critic.confidence*100)+'%'):'Không cần Jev')+(x.reason?' · '+x.reason:'')+'</small></div>').join(''):'<p class="blank">Chưa có quyết định AI.</p>';
 }
 function renderHero(){
   const {positions,season,rules}=snapshot, rows=snapshot.rows, active=rows.some(r=>r.count||r.positions);
@@ -99,10 +99,8 @@ function renderClock(){
 
 /* ---------- đường đua ---------- */
 function valueAt(curve,t){let v=curve?.[0]?.[1];for(const [x,y] of curve||[]){if(x>t)break;v=y;}return v;}
-// Hai bảng xếp hạng: bot gốc (lanes) và bản sao Jev (lanes-jev)
-function renderRaces(){renderRace(false,'lanes','scale');renderRace(true,'lanes-jev','scale-jev');}
-function renderRace(jev,laneId,scaleId){
-  const {curves,season}=snapshot, rows=snapshot.rows.filter(r=>Boolean(r.jev)===jev), now=Date.now(), active=rows.some(r=>r.count||r.positions);
+function renderRace(){
+  const {curves,season}=snapshot, rows=snapshot.rows, now=Date.now(), active=rows.some(r=>r.count||r.positions);
   const dayAgo=now-DAY, oldEnough=season&&dayAgo>season.start;
   const data=rows.map(r=>{
     const before=snapshot.dayAgo?.[r.id]||valueAt(curves[r.id],dayAgo)||r.equity;
@@ -111,9 +109,12 @@ function renderRace(jev,laneId,scaleId){
   if(range==='day')data.sort((a,b)=>b.value-a.value);
   const thenRank=[...data].sort((a,b)=>b.then-a.then).map(r=>r.id);
   const max=Math.max(5,Math.ceil(Math.max(...data.map(r=>Math.abs(r.value)))/5)*5);
-  $(scaleId).innerHTML='<span>−'+max+'%</span><span>0</span><span>+'+max+'%</span>';
-  const lanes=$(laneId), existing=new Map([...lanes.children].map(el=>[el.dataset.bot,el]));
-  data.forEach((b,i)=>{
+  $('scale').innerHTML='<span>−'+max+'%</span><span>0</span><span>+'+max+'%</span>';
+  const lanes=$('lanes'), existing=new Map([...lanes.children].map(el=>[el.dataset.bot,el]));
+  const rank=new Map(data.map((b,i)=>[b.id,i]));
+  const display=[...data].sort((a,b)=>Number(Boolean(b.autonomous))-Number(Boolean(a.autonomous)));
+  display.forEach(b=>{
+    const i=rank.get(b.id);
     const x=50+b.value/max*50, move=oldEnough&&range==='season'&&active?thenRank.indexOf(b.id)-i:0;
     let el=existing.get(b.id);
     if(!el){
@@ -128,7 +129,7 @@ function renderRace(jev,laneId,scaleId){
     el.querySelector('.roi').innerHTML=pct(b.value)+'<small>'+int(b.equity)+'</small>';
     const pts=(curves[b.id]||[]).slice(-80).map(p=>p[1]);
     const path=el.querySelector('path');path.setAttribute('stroke',b.color);path.setAttribute('d',spark(pts.length>1?pts:[b.equity,b.equity],92,30));
-    el.querySelector('.wr').innerHTML=(b.count?Math.round(100*b.wins/b.count)+'%':'—')+(jev&&b.jevExits?'<small>'+b.jevExits+' Jev</small>':'');
+    el.querySelector('.wr').textContent=b.count?Math.round(100*b.wins/b.count)+'%':'—';
     el.setAttribute('aria-label',b.name+', hạng '+(i+1)+', ROI '+pct(b.value));
   });
 }
@@ -195,38 +196,14 @@ function renderFeed(){
   $('feed').innerHTML=html||'<p class="blank">'+(pos?'Chưa có vị thế đang mở.':'Chưa có giao dịch trong mùa.')+'</p>';
 }
 
-/* ---------- bảng Bot Jev ---------- */
-const jevStatus={exit:'Đã đóng sớm',hold:'Giữ vị thế',protected:'SL/TP xử lý trước',stale_position:'Vị thế đã đổi, bỏ qua',stale_data:'Dữ liệu cũ, bỏ qua',stale_price:'Giá đã chạm ngưỡng thoát',let_run_shadow:'Đề xuất gồng lãi · mô phỏng',invalid:'Phản hồi không hợp lệ, giữ',error:'Lỗi API, giữ theo luật gốc'};
-function renderJev(){
-  const j=snapshot.jev;if(!j)return;
-  const used=Math.min(j.used,j.budget);
-  $('jev-budget').innerHTML='Đã dùng <b>'+j.used+'/'+j.budget+'</b> lượt đánh giá hôm nay<span class="meter"><i style="width:'+(100*used/(j.budget||1))+'%"></i></span>';
-  $('jev-sub').textContent=(j.enabled?'Jev đang bật · thoát sớm khi P(EXIT_EARLY) ≥ '+cash(j.threshold):'Chưa cấu hình JEV_API_KEY: bản sao đang chạy giống hệt bot gốc')+
-    (j.missing.length?' · Thiếu bot gốc: '+j.missing.join(', '):'')+(j.lastError?' · Lỗi gần nhất: '+j.lastError:'')+
-    ' · So sánh từ '+(j.startedAt?fullDate.format(j.startedAt):'—');
-  const cell=(v,o,f,plain)=>'<td class="r mono"><b class="'+(plain?'':cls(v))+'">'+f(v)+'</b><small>gốc '+f(o)+'</small></td>';
-  $('jev-rows').innerHTML=j.pairs.map(pr=>{
-    const b=bot(pr.id);if(!b)return '';
-    const diff=pr.jev.roi-pr.original.roi;
-    return '<tr data-bot="'+esc(b.id)+'"><td><span class="botcell">'+avatar(b)+esc(b.name)+crazy(b)+'</span></td>'+
-      cell(pr.jev.roi,pr.original.roi,pct)+cell(pr.jev.pnl,pr.original.pnl,v=>signed(v)+' USDT')+cell(pr.jev.drawdown,pr.original.drawdown,v=>cash(v)+'%',true)+
-      '<td class="r mono"><b>'+pr.jev.exits+'</b><small>'+pr.jev.count+' lệnh đóng</small></td><td class="r mono"><b class="'+cls(diff)+'">'+pct(diff)+'</b></td></tr>';
-  }).join('');
-  $('jev-log').innerHTML=j.log.length?j.log.map(e=>{
-    const b=bot(e.bot);
-    const confidence=e.choice==='LET_RUN'?'P(gồng) '+cash(e.pLetRun):e.pExit==null?'—':'P(thoát) '+cash(e.pExit);
-    return '<div class="jev-ev"><span class="mono">'+timeOnly.format(e.at)+'</span><span><b>'+esc(b?.name||e.bot)+'</b> · '+esc(base(e.symbol))+' '+side(e.side)+'<small>'+esc((e.triggers||[]).join(' · '))+'</small></span><span class="mono r">'+confidence+'<small class="st-'+esc(e.status)+'">'+esc(e.status==='exit'?jevLabel(e.pnl):jevStatus[e.status]||e.status)+'</small></span></div>';
-  }).join(''):'<p class="blank">Chưa có lượt đánh giá nào. Jev chỉ được hỏi khi bản sao có vị thế mở ≥ 10 phút và giá hoặc nến có thay đổi đáng kể.</p>';
-}
-
 /* ---------- luật chơi ---------- */
 function renderRules(){
   const key=snapshot.rows.map(r=>r.id).sort().join()+snapshot.archives.length;
   if($('strategy-list').dataset.key===key)return;
   $('strategy-list').dataset.key=key;
-  const own=snapshot.rows.filter(b=>!b.jev&&!b.autonomous),crazyCount=own.filter(b=>b.crazy).length;
+  const own=snapshot.rows.filter(b=>!b.autonomous),crazyCount=own.filter(b=>b.crazy).length;
   $('strategy-title').textContent=own.length+' chiến lược';
-  $('strategy-sub').textContent=(own.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao. Mỗi bot có một bản sao trong bảng Bot Jev dùng cùng chiến lược.';
+  $('strategy-sub').textContent=(own.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao.';
   $('strategy-list').innerHTML=own.toSorted((a,b)=>a.crazy-b.crazy||a.name.localeCompare(b.name)).map(b=>'<button class="strategy" data-bot="'+esc(b.id)+'">'+avatar(b)+'<div><h3>'+esc(b.name)+crazy(b)+'</h3><small>'+esc(b.strategy)+' · '+b.leverage+'× · SL '+cash(b.stop*100)+'% · TP '+cash(b.take*100)+'%</small><p>'+esc(b.description)+'</p></div></button>').join('');
   $('archives').innerHTML=snapshot.archives.length?snapshot.archives.map(s=>'<button class="archive" data-season="'+s.number+'"><span><b>Mùa '+s.number+'</b> · '+shortDate.format(s.start)+' – '+shortDate.format(s.end)+'</span><span>Vô địch '+esc(s.winner.name)+' <b class="mono '+cls(s.winner.roi)+'">'+pct(s.winner.roi)+'</b></span></button>').join(''):'<p class="blank">Chưa có mùa nào tất toán.</p>';
 }
@@ -301,7 +278,7 @@ function legend(id,rows,target){
   el.innerHTML=rows.map(b=>'<button data-line="'+esc(b.id)+'" data-target="'+target+'" aria-pressed="'+!hidden[target].has(b.id)+'" style="--c:'+esc(b.color)+'"><i></i>'+esc(b.name)+'</button>').join('');
 }
 function drawAll(){
-  if(view==='arena'){drawCandles();if(snapshot){const rows=eqRows();legend('equity-legend',rows,'live');drawEquity('equity',rows,snapshot.curves,'live');}}
+  if(view==='arena'){drawCandles();if(snapshot){const rows=snapshot.rows;legend('equity-legend',rows,'live');drawEquity('equity',rows,snapshot.curves,'live');}}
   else if(view==='backtest'&&testResult)drawEquity('backtest-equity',testResult.rows,testResult.curves,'test');
   if($('drawer').open&&$('dr-eq'))drawerChart();
 }
@@ -359,41 +336,17 @@ async function showSeason(number){
 async function update(){
   try{
     snapshot=await get('/api/arena');lastFail=false;status();
-    renderHero();renderRaces();renderCuTy();renderJev();renderMarkets();renderFeed();renderRules();
+    renderHero();renderRace();renderCuTy();renderMarkets();renderFeed();renderRules();
     drawAll();
     if($('drawer').open&&drawerBot&&drawerTab==='overview')renderDrawer();
   }catch{lastFail=true;status();}
 }
 
 /* ---------- sự kiện ---------- */
-function renderLetRun(report){
-  $('backtest-let-run').hidden=!report;
-  if(!report)return;
-  const t=report.total;
-  $('let-run-summary').textContent=(t.compared?'Trailing '+report.atrMultiplier+' × ATR. ':'Chưa đủ dữ liệu đánh giá gồng lãi. ')+
-    int(t.matched)+'/'+int(t.tp)+' lần chạm TP có phản hồi khớp · '+int(t.missing)+' thiếu phản hồi · '+
-    int(t.ambiguous)+' nến chưa rõ thứ tự · '+int(t.missingPrices)+' thiếu nến · '+int(t.windowEnd)+' chưa thoát khi hết cửa sổ.';
-  $('let-run-rows').innerHTML=[...report.rows,t].map(row=>{
-    const cell=key=>{
-      const {pnl,giveback,extraMinutes}=row.results[key];
-      if(!row.compared)return '<td class="r">—</td>';
-      return '<td class="r mono"><b class="'+cls(pnl)+'">'+signed(pnl)+' USDT</b><small>Trả lại '+cash(giveback)+
-        ' USDT · +'+cash(extraMinutes/row.compared)+' phút TB</small></td>';
-    };
-    return '<tr><th scope="row">'+esc(row.name)+'</th><td class="r mono">'+int(row.compared)+'/'+int(row.tp)+
-      '<small>'+int(row.reviews)+' lượt hỏi · '+int(row.letRun)+' gồng</small></td>'+
-      cell('fixed')+cell('trailing')+cell('jev')+'</tr>';
-  }).join('');
-  $('let-run-baseline').textContent=t.baselineSamples?
-    'Tất cả '+int(t.baselineSamples)+' lệnh mô phỏng đủ dữ liệu giá: TP cố định '+signed(t.baselineFixedPnl)+
-    ' USDT · trailing tự động '+signed(t.baselineTrailingPnl)+' USDT.':'';
-}
-
 $('backtest-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const btn=$('run-backtest');btn.disabled=true;btn.dataset.running='1';btn.textContent='Đang chạy…';
-  $('backtest-let-run').hidden=true;
-  $('backtest-status').textContent='Đang tải nến lịch sử và mô phỏng '+(snapshot?.rows.length||'')+' bot, có thể mất vài chục giây.';
+  $('backtest-status').textContent='Đang tải nến lịch sử và mô phỏng 20 bot gốc, có thể mất vài chục giây.';
   try{
     testResult=await get('/api/backtest?'+new URLSearchParams(new FormData(ev.currentTarget)));
     $('backtest-results').hidden=false;
@@ -402,8 +355,6 @@ $('backtest-form').addEventListener('submit',async ev=>{
     const missing=Object.entries(testResult.coverage).filter(([,n])=>n<testResult.expected);
     $('coverage').textContent=missing.length?'Thiếu nến: '+missing.map(([s,n])=>s+' '+int(n)+'/'+int(testResult.expected)).join(' · '):int(testResult.bars)+' mốc nến 5 phút';
     $('backtest-rows').innerHTML=resultRows(testResult.rows);
-    $('backtest-jev').textContent=testResult.jev?.note||'';
-    renderLetRun(testResult.letRun);
     $('backtest-legend').dataset.key='';legend('backtest-legend',testResult.rows,'test');drawAll();
   }catch(e){$('backtest-status').textContent=e.message;}
   finally{btn.textContent='Chạy backtest';delete btn.dataset.running;btn.disabled=!snapshot?.markets.length;}
@@ -417,8 +368,7 @@ document.addEventListener('click',ev=>{
   if('close' in d)$('drawer').close();
   if(d.view){location.hash=d.view;}
   if(d.symbol){if(view!=='arena')location.hash='arena';choosePair(d.symbol);}
-  if(d.range){range=d.range;for(const b of document.querySelectorAll('[data-range]'))b.setAttribute('aria-pressed',String(b.dataset.range===range));renderRaces();}
-  if(d.eqgroup){eqGroup=d.eqgroup;press(el.parentElement,el);drawAll();}
+  if(d.range){range=d.range;for(const b of document.querySelectorAll('[data-range]'))b.setAttribute('aria-pressed',String(b.dataset.range===range));renderRace();}
   if(d.interval&&d.interval!==interval){interval=d.interval;press(el.parentElement,el);updateChart(true);}
   if(d.activity){activity=d.activity;press(el.parentElement,el);if(snapshot)renderFeed();}
   if(d.bot)showBot(d.bot);
@@ -426,8 +376,7 @@ document.addEventListener('click',ev=>{
   if(d.season)showSeason(d.season);
   if(d.line){const set=hidden[d.target],show=set.has(d.line);show?set.delete(d.line):set.add(d.line);el.setAttribute('aria-pressed',String(show));drawAll();}
 });
-const eqRows=()=>snapshot.rows.filter(r=>Boolean(r.jev)===(eqGroup==='jev'));
-document.addEventListener('pointerover',ev=>{const el=ev.target.closest?.('#equity-legend [data-line]');const id=el?el.dataset.line:null;if(id!==focusLine){focusLine=id;if(snapshot)drawEquity('equity',eqRows(),snapshot.curves,'live');}});
+document.addEventListener('pointerover',ev=>{const el=ev.target.closest?.('#equity-legend [data-line]');const id=el?el.dataset.line:null;if(id!==focusLine){focusLine=id;if(snapshot)drawEquity('equity',snapshot.rows,snapshot.curves,'live');}});
 $('drawer').addEventListener('close',()=>{drawerBot=null;});
 $('candles').addEventListener('pointermove',ev=>{if(!candleHit)return;const i=candleHit(ev.offsetX);if(i!==hover){hover=i;drawCandles();}});
 $('candles').addEventListener('pointerleave',()=>{hover=null;drawCandles();});

@@ -45,7 +45,7 @@
 
     <section aria-labelledby="race-title">
       <div class="sec-head">
-        <div><h2 id="race-title">Bot gốc &amp; AI tự chủ</h2><p>Đường đua ROI. Vạch đen là hòa vốn. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
+        <div><h2 id="race-title">Bot gốc &amp; AI tự chủ</h2><p>Cu Tý 1993 được ghim ở đầu bảng. Cột hạng hiển thị thứ hạng theo ROI. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
         <div class="seg" role="group" aria-label="Khoảng ROI"><button aria-pressed="true" data-range="season">Cả mùa</button><button aria-pressed="false" data-range="day">24 giờ</button></div>
       </div>
       <div class="race" id="race">
@@ -54,33 +54,14 @@
       </div>
     </section>
 
-    <section class="race-block" aria-labelledby="race-jev-title">
-      <div class="sec-head">
-        <div><h2 id="race-jev-title">Bot Jev</h2><p>Bản sao của từng bot gốc: cùng tín hiệu vào lệnh, ký quỹ, SL và TP. Jev chỉ quyết định thoát sớm.</p></div>
-        <div class="seg" role="group" aria-label="Khoảng ROI"><button aria-pressed="true" data-range="season">Cả mùa</button><button aria-pressed="false" data-range="day">24 giờ</button></div>
-      </div>
-      <div class="race">
-        <div class="race-axis"><span>HẠNG</span><span>BẢN SAO</span><span class="scale" id="scale-jev"></span><span class="r">ROI</span><span>ĐƯỜNG VỐN</span><span class="r">THẮNG</span></div>
-        <div id="lanes-jev"></div>
-      </div>
-    </section>
-
-    <section class="card jev-board" aria-labelledby="cuty-title">
+    <section class="card cuty-board" aria-labelledby="cuty-title">
       <div class="sec-head tight"><div><h2 id="cuty-title">Cu Tý 1993</h2><p>Trader AI tự chủ · OpenAI phân tích, Jev phản biện · Tiền mô phỏng</p></div><div class="budget" id="cuty-budget"></div></div>
-      <p id="cuty-status" class="jev-note">Đang tải…</p>
+      <p id="cuty-status" class="cuty-note">Đang tải…</p>
       <p id="cuty-plan"></p>
       <button class="primary" data-bot="cuty1993">Xem vị thế và đường vốn</button>
-      <h3 class="jev-log-title">Nhật ký quyết định</h3>
-      <div id="cuty-log" class="jev-log"></div>
+      <h3 class="cuty-log-title">Nhật ký quyết định</h3>
+      <div id="cuty-log" class="cuty-log"></div>
     </section>
-    <section class="card jev-board" aria-labelledby="jev-title">
-      <div class="sec-head tight"><div><h2 id="jev-title">Đối chiếu Bot gốc và Bot Jev</h2><p id="jev-sub">Đang tải…</p></div><div class="budget" id="jev-budget"></div></div>
-      <p class="jev-note">Mỗi bản sao dùng cùng chiến lược vào lệnh, ký quỹ, đòn bẩy, SL và TP như bot gốc. Jev (TypeSafe) chỉ được quyết định thoát sớm; SL, TP và thanh lý luôn chạy trước. Số liệu bot gốc tính từ lúc bản sao bắt đầu.</p>
-      <div class="table-scroll"><table class="results jev-table"><thead><tr><th>Bản sao</th><th class="r">ROI</th><th class="r">PnL sau phí</th><th class="r">Drawdown</th><th class="r">Jev thoát sớm</th><th class="r">Chênh ROI</th></tr></thead><tbody id="jev-rows"></tbody></table></div>
-      <h3 class="jev-log-title">Lượt đánh giá gần đây</h3>
-      <div id="jev-log" class="jev-log"></div>
-    </section>
-
     <section class="duo">
       <div class="card">
         <div class="pairs" id="pairs" role="group" aria-label="Chọn cặp"></div>
@@ -98,7 +79,7 @@
     </section>
 
     <section class="card equity">
-      <div class="sec-head tight"><div><h2>Đường vốn mùa giải</h2><p>Bấm tên bot để ẩn/hiện, rê chuột để làm nổi bật.</p></div><div class="seg" role="group" aria-label="Nhóm bot"><button aria-pressed="true" data-eqgroup="base">Bot gốc</button><button aria-pressed="false" data-eqgroup="jev">Bot Jev</button></div></div>
+      <div class="sec-head tight"><div><h2>Đường vốn mùa giải</h2><p>Bấm tên bot để ẩn/hiện, rê chuột để làm nổi bật.</p></div></div>
       <div class="chart"><canvas id="equity" role="img" aria-label="Đường vốn các bot"></canvas></div>
       <div class="legend" id="equity-legend"></div>
     </section>
@@ -107,7 +88,7 @@
   <!-- BACKTEST -->
   <section id="backtest" class="view" hidden>
     <div class="hero sub">
-      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1><p>Backtest chỉ gồm 40 bot thuật toán/Jev. Cu Tý 1993 chưa có backtest AI.</p></div>
+      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1><p>Backtest gồm 20 bot gốc. Cu Tý 1993 chưa có backtest AI.</p></div>
     </div>
     <section class="card bt-config">
       <form id="backtest-form">
@@ -121,19 +102,8 @@
       </form>
       <p class="note">Lệnh khớp từ giá mở nến kế tiếp, có tính phí 0,05% và trượt giá 0,02% mỗi chiều. Danh sách cặp lấy từ mùa hiện tại nên có thể khác top 10 tại thời điểm lịch sử.</p>
       <div id="backtest-status" class="status-line" role="status"></div>
-      <div id="backtest-jev" class="status-line"></div>
     </section>
     <div id="backtest-results" hidden>
-      <section class="card" aria-labelledby="let-run-title" hidden id="backtest-let-run">
-        <div class="sec-head tight"><div><h2 id="let-run-title">Mô phỏng gồng lãi Jev</h2><p id="let-run-summary"></p></div></div>
-        <div class="table-scroll">
-          <table class="results">
-            <thead><tr><th>Bot</th><th class="r">Mẫu ghép</th><th class="r">TP cố định</th><th class="r">Trailing tự động</th><th class="r">Jev chọn</th></tr></thead>
-            <tbody id="let-run-rows"></tbody>
-          </table>
-        </div>
-        <p id="let-run-baseline" class="status-line"></p>
-      </section>
       <section class="card"><div class="sec-head tight"><div><h2>Bảng kết quả</h2><p id="coverage"></p></div><span class="unit" id="backtest-meta"></span></div><div class="table-scroll"><table class="results"><thead><tr><th>#</th><th>Bot</th><th class="r">Giá trị cuối</th><th class="r">ROI</th><th class="r">Lệnh đóng</th><th class="r">Tỉ lệ thắng</th><th class="r">Drawdown</th><th class="r">Thanh lý</th></tr></thead><tbody id="backtest-rows"></tbody></table></div></section>
       <section class="card equity"><div class="sec-head tight"><div><h2>So sánh đường vốn</h2><p>Bấm tên bot để ẩn/hiện.</p></div><span class="unit">USDT</span></div><div class="chart"><canvas id="backtest-equity" role="img" aria-label="Đường vốn backtest"></canvas></div><div class="legend" id="backtest-legend"></div></section>
     </div>

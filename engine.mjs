@@ -26,12 +26,7 @@ const BASE_BOTS = [
   ['phathanh','Phá Thành','Breakout + Retest','Theo xu hướng 1H: phá biên 12 giờ kèm khối lượng ≥ 1,5× trung bình, chờ retest biên vừa phá rồi đóng nến xác nhận.',4,90,0.015,0.035,'#c08a00',false]
 ].map(([id,name,strategy,description,leverage,margin,stop,take,color,crazy])=>({id,name,strategy,description,leverage,targetMargin:margin,stop,take,color,crazy}));
 
-// Bảng "Bot Jev": mỗi bot gốc có một bản sao cùng logic vào lệnh và quản lý vốn, Jev chỉ quyết định thoát sớm
-const norm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]/g,'');
-export const JEV_SOURCES=BASE_BOTS.map(b=>b.name);
-export const JEV_MISSING=JEV_SOURCES.filter(n=>!BASE_BOTS.some(b=>norm(b.id)===norm(n)||norm(b.name)===norm(n)));
-export const BOTS=[...BASE_BOTS,...JEV_SOURCES.map(n=>BASE_BOTS.find(b=>norm(b.id)===norm(n)||norm(b.name)===norm(n))).filter(Boolean)
-  .map(b=>({...b,id:'jev_'+b.id,name:b.name+' · Jev',source:b.id,jev:true}))];
+export const BOTS=BASE_BOTS;
 
 export const AUTONOMOUS_BOT=Object.freeze({id:'cuty1993',name:'Cu Tý 1993',strategy:'Autonomous AI Trader',description:'OpenAI tự phân tích, Jev phản biện; không có chiến lược cố định.',autonomous:true,color:'#7754a8',leverage:10,targetMargin:100,stop:0,take:0,crazy:false});
 export const LIVE_BOTS=[...BOTS,AUTONOMOUS_BOT];
@@ -235,7 +230,7 @@ export function signals(a){
     const up=longSetups(a),down=longSetups(a.map(flip));
     for(const id of Object.keys(up))s[id]=up[id]?1:down[id]?-1:0;
   }
-  return BOTS.map(b=>s[b.source??b.id]||0);
+  return BOTS.map(b=>s[b.id]||0);
 }
 
 export function account(bot) {
@@ -246,7 +241,7 @@ export function metrics(a,marks) {
   const positions=Object.values(a.positions);
   const openPnl=positions.reduce((n,p)=>n+unrealized(p,marks[p.symbol]||p.entry),0);
   const equity=a.cash+openPnl;
-  return {equity,margin:positions.reduce((n,p)=>n+p.margin,0),positions:positions.length,pnl:equity-RULES.capital,roi:(equity/RULES.capital-1)*100,openPnl,count:a.count,wins:a.wins,liquidations:a.liquidations,drawdown:a.drawdown,jevExits:a.jevExits||0};
+  return {equity,margin:positions.reduce((n,p)=>n+p.margin,0),positions:positions.length,pnl:equity-RULES.capital,roi:(equity/RULES.capital-1)*100,openPnl,count:a.count,wins:a.wins,liquidations:a.liquidations,drawdown:a.drawdown};
 }
 export function updateRisk(a,marks){
   const {equity}=metrics(a,marks);
@@ -265,7 +260,7 @@ export function open(a,bot,symbol,side,price,t,marks){
   p.liquidation=liquidation(p);
   a.cash-=fee;
   a.positions[symbol]=p;
-  return {id:a.id,symbol,side,price:entry,t,type:'open'};
+  return {id:a.id,symbol,side,price:entry,margin,leverage:p.leverage,t,type:'open'};
 }
 export function closingFill(p,price){
   const exit=execution(price,-p.side),fee=p.qty*exit*RULES.fee;
@@ -301,11 +296,7 @@ export function order(a,bot,symbol,side,price,t,marks){
   if(opened)events.push(opened);
   return events;
 }
-// Áp tín hiệu của một bot. Bản sao Jev: sau khi Jev đóng sớm, tín hiệu cùng chiều đó không mở lại
-// cho tới khi tín hiệu của bot gốc trên cặp này về 0 hoặc đảo chiều (tức là đã có tín hiệu mới).
 export function route(a,bot,symbol,side,price,t,marks){
-  const lock=a.jevLock?.[symbol];
-  if(lock!==undefined){if(side===lock)return [];delete a.jevLock[symbol];}
   return side?order(a,bot,symbol,side,price,t,marks):[];
 }
 export function standings(accounts,marks){
@@ -313,7 +304,7 @@ export function standings(accounts,marks){
     .sort((a,b)=>b.equity-a.equity || a.id.localeCompare(b.id));
 }
 
-export function backtest(symbols,data,start,end,hooks={}){
+export function backtest(symbols,data,start,end){
   const accounts=BOTS.map(account), marks={}, pending={}, curves=Object.fromEntries(BOTS.map(b=>[b.id,[]]));
   const recent=[],times=[...new Set(symbols.flatMap(s=>data[s].filter(c=>c.t>=start&&c.t<end).map(c=>c.t)))].sort((a,b)=>a-b);
   const stride=Math.max(1,Math.ceil(times.length/140)), byTime={};
@@ -329,7 +320,6 @@ export function backtest(symbols,data,start,end,hooks={}){
       const b=bars[p.symbol];
       if(b)add(protective(a,p,{o:b.o,h:b.o,l:b.o},t));
     }
-    hooks.atOpen?.({accounts,bars,t}).forEach(add);
     for(const s of symbols){
       const b=bars[s], signal=pending[s];
       if(b&&signal?.at===t)signal.sides.forEach((side,i)=>route(accounts[i],BOTS[i],s,side,b.o,t,marks).forEach(add));
@@ -344,12 +334,11 @@ export function backtest(symbols,data,start,end,hooks={}){
       marks[s]=bars[s].c;
       pending[s]={at:t+STEP,sides:signals(data[s].slice(Math.max(0,i-LOOKBACK+1),i+1))};
     }
-    hooks.atClose?.({accounts,t,closed:s=>{const i=byTime[s].get(t);return i===undefined?null:data[s].slice(Math.max(0,i-59),i+1);}});
     if(n===times.length-1)for(const a of accounts)for(const p of Object.values(a.positions))add(close(a,p,marks[p.symbol],t+STEP-1,'backtest_end'));
     for(const a of accounts){
       updateRisk(a,marks);
       if(n%stride===0||n===times.length-1)curves[a.id].push([t+STEP-1,metrics(a,marks).equity]);
     }
   }
-  return {rows:standings(accounts,marks),curves,recent,start,end,bars:times.length,symbols,...hooks.result?.()};
+  return {rows:standings(accounts,marks),curves,recent,start,end,bars:times.length,symbols};
 }

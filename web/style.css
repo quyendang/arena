@@ -249,26 +249,18 @@ dialog[open]{animation:slide .28s cubic-bezier(.2,.8,.2,1)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Bot Jev */
-.jev-board{margin-top:40px;border-color:var(--ink)}
-.jev-board .sec-head{align-items:start}
-.jev-note{color:var(--ink2);font-size:13.5px;margin:6px 0 10px;max-width:820px}
+.cuty-board{margin-top:40px;border-color:var(--ink)}
+.cuty-board .sec-head{align-items:start}
+.cuty-note{color:var(--ink2);font-size:13.5px;margin:6px 0 10px;max-width:820px}
 .budget{font:500 12px var(--mono);color:var(--ink2);text-align:right;white-space:nowrap}
 .budget b{color:var(--ink)}
 .budget .meter{display:block;width:180px;height:6px;background:var(--sand);border-radius:3px;margin:6px 0 0 auto;overflow:hidden}
 .budget .meter i{display:block;height:100%;background:var(--ink)}
-.jev-table tr[data-bot]{cursor:pointer}
-.jev-table tr[data-bot]:hover td{background:#fbf3dc}
-.jev-table small{display:block;font-size:11px;color:var(--ink3);font-weight:500}
 .jev-tag{font:700 9px var(--mono);background:var(--ink);color:#7dffcb;padding:2px 5px;border-radius:3px;margin-left:6px;letter-spacing:.05em;vertical-align:2px}
 .pill.jev{background:var(--ink);color:#7dffcb;text-transform:none;letter-spacing:0}
 .tag.jev_exit{background:var(--ink);color:#7dffcb}
-.jev-log-title{font-size:15px;margin:18px 0 6px}
-.jev-log{max-height:260px;overflow:auto}
-.jev-ev{display:grid;grid-template-columns:52px 1fr auto;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13.5px;align-items:start}
-.jev-ev small{display:block;color:var(--ink3);font-size:11.5px;margin-top:2px}
-.jev-ev small.st-exit{color:var(--ink);font-weight:700}
-.jev-ev small.st-error,.jev-ev small.st-invalid{color:var(--down)}
-@media (max-width:680px){.jev-board .sec-head{flex-direction:column}.budget{text-align:left}.budget .meter{margin-left:0}}
+.cuty-log-title{font-size:15px;margin:18px 0 6px}
+.cuty-log{max-height:260px;overflow:auto}
+@media (max-width:680px){.cuty-board .sec-head{flex-direction:column}.budget{text-align:left}.budget .meter{margin-left:0}}
 
-.race-block{margin-top:48px}
 .wr small{display:block;font-size:10px;color:var(--ink)}
