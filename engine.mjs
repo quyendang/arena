@@ -33,6 +33,9 @@ export const JEV_MISSING=JEV_SOURCES.filter(n=>!BASE_BOTS.some(b=>norm(b.id)===n
 export const BOTS=[...BASE_BOTS,...JEV_SOURCES.map(n=>BASE_BOTS.find(b=>norm(b.id)===norm(n)||norm(b.name)===norm(n))).filter(Boolean)
   .map(b=>({...b,id:'jev_'+b.id,name:b.name+' · Jev',source:b.id,jev:true}))];
 
+export const AUTONOMOUS_BOT=Object.freeze({id:'cuty1993',name:'Cu Tý 1993',strategy:'Autonomous AI Trader',description:'OpenAI tự phân tích, Jev phản biện; không có chiến lược cố định.',autonomous:true,color:'#7754a8',leverage:10,targetMargin:100,stop:0,take:0,crazy:false});
+export const LIVE_BOTS=[...BOTS,AUTONOMOUS_BOT];
+
 const mean = a => a.reduce((sum,x)=>sum+x,0)/a.length;
 const std = (a,m=mean(a)) => Math.sqrt(mean(a.map(x=>(x-m)**2)));
 const ema = (a,n) => a.reduce((last,x,i)=>i ? last+(x-last)*2/(n+1) : x,0);
@@ -306,7 +309,7 @@ export function route(a,bot,symbol,side,price,t,marks){
   return side?order(a,bot,symbol,side,price,t,marks):[];
 }
 export function standings(accounts,marks){
-  return accounts.map((a,i)=>({...BOTS[i],...metrics(a,marks)}))
+  return accounts.map(a=>({...LIVE_BOTS.find(b=>b.id===a.id),...metrics(a,marks)}))
     .sort((a,b)=>b.equity-a.equity || a.id.localeCompare(b.id));
 }
 

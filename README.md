@@ -29,3 +29,20 @@ Bảng "Bot Jev" có một bản sao (`jev_<id>`) cho mỗi bot gốc. Bản sao
 | `JEV_API_URL` | `https://api.typesafe.ai/v1/systemone` | Endpoint |
 
 Mỗi phản hồi được ghi vào `jev-responses.jsonl` trong thư mục dữ liệu. Backtest replay các phản hồi này; giai đoạn không có phản hồi được ghi rõ là chưa đánh giá được tác động của Jev.
+
+## Cu Tý 1993 — autonomous paper trader
+
+Bot thứ 41 chỉ có mặt trong live Arena, không tham gia backtest 40 bot. Tài khoản mới 1.000 USDT ghép theo ID, không reset mùa hoặc tài khoản cũ. Các bot gốc không đổi tín hiệu. Cu Tý tự phân tích OHLCV đóng (5m/15m/1h/4h từ lịch sử 72h; chỉ báo thiếu dữ liệu là null), chọn coin, Long/Short, thời điểm, sizing, SL/TP, giữ lệnh, đóng từng phần, tăng vị thế và điều chỉnh bảo vệ. OpenAI proxy dùng Chat Completions JSON schema; INSPECT cho phép đọc thêm nến của một coin với tối đa một lần gọi bổ sung. Jev phản biện OPEN/ADD/MODIFY; từ chối hoặc API lỗi không được tăng rủi ro. Đóng/giảm vị thế không phụ thuộc Jev. Không đặt lệnh thật.
+
+Railway Variables (không commit khóa):
+- OPENAI_API_KEY: bắt buộc; JEV_API_KEY dùng lại biến sẵn có.
+- OPENAI_BASE_URL=https://ai.thaybinh.vn/v1
+- OPENAI_MODEL=gpt-6.2-sol
+- OPENAI_PROTOCOL=chat (hoặc responses nếu proxy chỉ hỗ trợ Responses API).
+- OPENAI_JSON_MODE=object nếu Chat Completions proxy chỉ hỗ trợ JSON object thay vì schema; local validator vẫn bắt buộc. OPENAI_TOKEN_FIELD=max_tokens nếu proxy không hỗ trợ max_completion_tokens.
+- CUTY_ENABLED=0: tắt phân tích AI; protection vẫn chạy.
+- CUTY_DAILY_BUDGET=72: giới hạn lượt gọi OpenAI/ngày theo giờ VN, bao gồm INSPECT; Jev có bộ đếm riêng không trừ ngân sách 20 bot Jev.
+- CUTY_MAX_OUTPUT_TOKENS=2500, CUTY_FLAT_MINUTES=30, CUTY_ACTIVE_MINUTES=10.
+- Risk cap mặc định 25 USDT/lệnh, 80 USDT/tổng vị thế dựa trên SL và chi phí mô phỏng; gap có thể vượt cap. Giữ giới hạn 100 margin/vị thế, 400 tổng, 4 vị thế, 10x. Không xóa SL.
+
+Decision journal, bài học và lịch đánh thức lưu cùng arena-v2.json trên volume; cuty-decisions.jsonl lưu snapshot và quyết định. Đánh giá bất đồng bộ, bỏ phản hồi quá 90 giây, nến/position thay đổi, giá lệch >0,3% hoặc hết mùa. Watch price kích hoạt đánh giá chứ không phải limit order. Partial exit tính là một lần đóng trong thống kê. Chưa hỗ trợ order book/OI/funding, limit order, replay AI hay trailing tự động. Không diễn giải kết quả live như chứng minh lợi nhuận. API cost ngoài vốn paper; đặt spending limit tại proxy. Khi thiếu key bot hiển thị disabled và không gọi API. Proxy phải hỗ trợ JSON output theo schema hoặc chế độ object; nếu không, request thất bại an toàn. Không gửi khóa trong mã nguồn hay context AI.

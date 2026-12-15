@@ -45,7 +45,7 @@
 
     <section aria-labelledby="race-title">
       <div class="sec-head">
-        <div><h2 id="race-title">Bot gốc</h2><p>Đường đua ROI. Vạch đen là hòa vốn. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
+        <div><h2 id="race-title">Bot gốc &amp; AI tự chủ</h2><p>Đường đua ROI. Vạch đen là hòa vốn. Bấm vào một bot để xem vị thế và lịch sử lệnh.</p></div>
         <div class="seg" role="group" aria-label="Khoảng ROI"><button aria-pressed="true" data-range="season">Cả mùa</button><button aria-pressed="false" data-range="day">24 giờ</button></div>
       </div>
       <div class="race" id="race">
@@ -65,6 +65,14 @@
       </div>
     </section>
 
+    <section class="card jev-board" aria-labelledby="cuty-title">
+      <div class="sec-head tight"><div><h2 id="cuty-title">Cu Tý 1993</h2><p>Trader AI tự chủ · OpenAI phân tích, Jev phản biện · Tiền mô phỏng</p></div><div class="budget" id="cuty-budget"></div></div>
+      <p id="cuty-status" class="jev-note">Đang tải…</p>
+      <p id="cuty-plan"></p>
+      <button class="primary" data-bot="cuty1993">Xem vị thế và đường vốn</button>
+      <h3 class="jev-log-title">Nhật ký quyết định</h3>
+      <div id="cuty-log" class="jev-log"></div>
+    </section>
     <section class="card jev-board" aria-labelledby="jev-title">
       <div class="sec-head tight"><div><h2 id="jev-title">Đối chiếu Bot gốc và Bot Jev</h2><p id="jev-sub">Đang tải…</p></div><div class="budget" id="jev-budget"></div></div>
       <p class="jev-note">Mỗi bản sao dùng cùng chiến lược vào lệnh, ký quỹ, đòn bẩy, SL và TP như bot gốc. Jev (TypeSafe) chỉ được quyết định thoát sớm; SL, TP và thanh lý luôn chạy trước. Số liệu bot gốc tính từ lúc bản sao bắt đầu.</p>
@@ -99,7 +107,7 @@
   <!-- BACKTEST -->
   <section id="backtest" class="view" hidden>
     <div class="hero sub">
-      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1></div>
+      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1><p>Backtest chỉ gồm 40 bot thuật toán/Jev. Cu Tý 1993 chưa có backtest AI.</p></div>
     </div>
     <section class="card bt-config">
       <form id="backtest-form">

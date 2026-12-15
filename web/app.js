@@ -17,7 +17,7 @@ const cls=n=>{const r=Math.round(n*100)/100;return r>0?'pos':r<0?'neg':'';};
 const price=n=>ok(n)?new Intl.NumberFormat('vi-VN',{maximumFractionDigits:n>=100?2:n>=1?4:n>=.01?6:8,minimumFractionDigits:n>=100?2:0}).format(n):'—';
 const base=s=>String(s||'').replace(/USDT$/,'');
 const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<1?'vừa xong':m<60?m+' phút trước':m<1440?Math.floor(m/60)+' giờ trước':Math.floor(m/1440)+' ngày trước';};
-const eventName={open:'mở',reverse:'đảo chiều',stop:'dừng lỗ',take:'chốt lời',liquidation:'thanh lý',season_end:'tất toán',backtest_end:'kết thúc backtest'};
+const eventName={ai_close:'AI đóng',ai_reduce:'AI giảm vị thế',ai_add:'AI tăng vị thế',ai_modify:'AI dời SL/TP',open:'mở',reverse:'đảo chiều',stop:'dừng lỗ',take:'chốt lời',liquidation:'thanh lý',season_end:'tất toán',backtest_end:'kết thúc backtest'};
 const jevLabel=pnl=>pnl>0?'Chốt lời sớm · Jev':'Cắt lỗ sớm · Jev';
 const jevTag=b=>b.jev?'<span class="jev-tag">JEV</span>':'';
 const reasonName={reverse:'Đảo chiều',stop:'Dừng lỗ',take:'Chốt lời',liquidation:'Thanh lý',season_end:'Tất toán mùa',backtest_end:'Kết thúc'};
@@ -58,8 +58,15 @@ function status(){
   el.lastElementChild.textContent=lastFail?'Mất kết nối':on?'Binance trực tuyến':snapshot?.error?'Đang chờ dữ liệu':'Đang kết nối';
   el.title=lastFail?'Không kết nối được với đấu trường':snapshot?.error||'Dữ liệu Binance Futures';
 }
+function renderCuTy(){
+  const j=snapshot.cuTy;if(!j)return;
+  $('cuty-budget').textContent=j.used+'/'+j.budget+' lượt OpenAI hôm nay';
+  $('cuty-status').textContent=!j.configured?'Cần thêm OPENAI_API_KEY trên Railway.':!j.criticConfigured?'Cần JEV_API_KEY.':!j.enabled?'Bot đang tắt.':(j.status==='analyzing'?'Đang phân tích':j.status==='error'?'Lỗi đánh giá':j.status==='budget_exhausted'?'Hết ngân sách hôm nay':j.status==='waiting'?'Đang chờ dữ liệu':'Trạng thái: '+j.status)+' · '+j.model;
+  $('cuty-plan').textContent=(j.joinedAt?'Tham gia từ '+fullDate.format(j.joinedAt)+'. ':'')+(j.nextAt?'Đánh giá lại: '+fullDate.format(j.nextAt)+'. ':'')+(j.watch?'Theo dõi '+j.watch.symbol+' tại '+price(j.watch.price)+'. ':'')+(j.lesson?'Bài học: '+j.lesson:'');
+  $('cuty-log').innerHTML=j.log.length?j.log.map(x=>'<div class="jev-note"><b>'+esc(x.decision?.action||'ERROR')+' '+esc(x.decision?.symbol||'')+'</b> · '+esc(x.status)+' · '+timeOnly.format(x.at)+'<p>'+esc(x.decision?.reason||x.reason||'')+'</p><small>'+esc(x.critic?'Jev: '+x.critic.choice+(x.critic.confidence==null?'':' '+Math.round(x.critic.confidence*100)+'%'):'Không cần Jev')+(x.reason?' · '+x.reason:'')+'</small></div>').join(''):'<p class="blank">Chưa có quyết định AI.</p>';
+}
 function renderHero(){
-  const {positions,season,rules}=snapshot, rows=snapshot.rows.filter(r=>!r.jev), active=rows.some(r=>r.count||r.positions);
+  const {positions,season,rules}=snapshot, rows=snapshot.rows, active=rows.some(r=>r.count||r.positions);
   const leader=rows[0], last=rows.at(-1);
   if(season)$('season-label').textContent='Mùa '+String(season.number).padStart(2,'0');
   $('season-meta').textContent=rows.length+' bot · '+snapshot.markets.length+' cặp USDT perpetual · '+int(rules.capital)+' USDT mỗi bot';
@@ -111,7 +118,7 @@ function renderRace(jev,laneId,scaleId){
     let el=existing.get(b.id);
     if(!el){
       el=document.createElement('button');el.dataset.bot=b.id;el.className='lane'+(b.crazy?' crazy':'');el.style.setProperty('--c',b.color);
-      el.innerHTML='<span class="rk"></span><span class="who">'+avatar(b)+'<span><b>'+esc(b.name)+crazy(b)+'</b><small>'+esc(b.strategy)+' · '+b.leverage+'×</small></span></span><span class="track"><span class="zero"></span><span class="bar"></span><span class="car" style="left:50%"></span></span><span class="roi"></span><svg viewBox="0 0 92 30" aria-hidden="true"><path fill="none" stroke-width="2"/></svg><span class="wr"></span>';
+      el.innerHTML='<span class="rk"></span><span class="who">'+avatar(b)+'<span><b>'+esc(b.name)+crazy(b)+'</b><small>'+esc(b.strategy)+' · '+(b.autonomous?'1–10×':b.leverage+'×')+'</small></span></span><span class="track"><span class="zero"></span><span class="bar"></span><span class="car" style="left:50%"></span></span><span class="roi"></span><svg viewBox="0 0 92 30" aria-hidden="true"><path fill="none" stroke-width="2"/></svg><span class="wr"></span>';
     }
     lanes.appendChild(el);
     el.querySelector('.rk').innerHTML=(active?i+1:'·')+(move?'<span class="mv '+(move>0?'pos':'neg')+'">'+(move>0?'▲':'▼')+Math.abs(move)+'</span>':'');
@@ -217,7 +224,7 @@ function renderRules(){
   const key=snapshot.rows.map(r=>r.id).sort().join()+snapshot.archives.length;
   if($('strategy-list').dataset.key===key)return;
   $('strategy-list').dataset.key=key;
-  const own=snapshot.rows.filter(b=>!b.jev),crazyCount=own.filter(b=>b.crazy).length;
+  const own=snapshot.rows.filter(b=>!b.jev&&!b.autonomous),crazyCount=own.filter(b=>b.crazy).length;
   $('strategy-title').textContent=own.length+' chiến lược';
   $('strategy-sub').textContent=(own.length-crazyCount)+' bot đòn bẩy vừa phải và '+crazyCount+' bot Crazy đòn bẩy cao. Mỗi bot có một bản sao trong bảng Bot Jev dùng cùng chiến lược.';
   $('strategy-list').innerHTML=own.toSorted((a,b)=>a.crazy-b.crazy||a.name.localeCompare(b.name)).map(b=>'<button class="strategy" data-bot="'+esc(b.id)+'">'+avatar(b)+'<div><h3>'+esc(b.name)+crazy(b)+'</h3><small>'+esc(b.strategy)+' · '+b.leverage+'× · SL '+cash(b.stop*100)+'% · TP '+cash(b.take*100)+'%</small><p>'+esc(b.description)+'</p></div></button>').join('');
@@ -320,7 +327,7 @@ function renderDrawer(){
   const tabs=[['overview','Tổng quan',''],['positions','Vị thế',pos?pos.length:b.positions],['history','Lịch sử lệnh',hist?hist.length:'']];
   let body='';
   if(drawerTab==='overview'){
-    body='<p class="desc">'+esc(b.description)+'</p><p class="params">Đòn bẩy '+b.leverage+'× · Dừng lỗ '+cash(b.stop*100)+'% · Chốt lời '+cash(b.take*100)+'% · Ký quỹ mục tiêu '+int(b.targetMargin)+' USDT</p>'+
+    body='<p class="desc">'+esc(b.description)+'</p><p class="params">'+(b.autonomous?'Đòn bẩy 1–10× · SL/TP và ký quỹ do AI quyết định':'Đòn bẩy '+b.leverage+'× · Dừng lỗ '+cash(b.stop*100)+'% · Chốt lời '+cash(b.take*100)+'% · Ký quỹ mục tiêu '+int(b.targetMargin)+' USDT')+'</p>'+
       '<div class="kv"><div><label>Giá trị</label><strong>'+int(b.equity)+'</strong></div><div><label>ROI mùa</label><strong class="'+cls(b.roi)+'">'+pct(b.roi)+'</strong></div>'+
       '<div><label>Tỉ lệ thắng</label><strong>'+(b.count?Math.round(100*b.wins/b.count)+'%':'—')+'</strong></div><div><label>Drawdown tối đa</label><strong class="'+(b.drawdown?'neg':'')+'">'+cash(b.drawdown)+'%</strong></div>'+
       '<div><label>Lệnh đã đóng</label><strong>'+b.count+'</strong></div><div><label>Ký quỹ đang dùng</label><strong>'+int(b.margin)+'</strong></div></div>'+
@@ -352,7 +359,7 @@ async function showSeason(number){
 async function update(){
   try{
     snapshot=await get('/api/arena');lastFail=false;status();
-    renderHero();renderRaces();renderJev();renderMarkets();renderFeed();renderRules();
+    renderHero();renderRaces();renderCuTy();renderJev();renderMarkets();renderFeed();renderRules();
     drawAll();
     if($('drawer').open&&drawerBot&&drawerTab==='overview')renderDrawer();
   }catch{lastFail=true;status();}

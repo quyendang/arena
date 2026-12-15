@@ -1,13 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BOTS, JEV_MISSING, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, signals, standings, updateRisk } from './engine.mjs';
+import { LIVE_BOTS as BOTS, JEV_MISSING, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, signals, standings, updateRisk } from './engine.mjs';
 import { applyDecision, askJev, candidates, dayKey, jevConfig, markSent, replayHooks, replayKey, trackPeak } from './jev.mjs';
 import { LET_RUN_VERSION, isLetRunPilot, letRunReport } from './jev-let-run.mjs';
 
+import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, due, plan } from './autonomous.mjs';
+const cuCfg=cuConfig();
 const BASE=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com';
 const DIR=process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ARENA_DATA_DIR || './data';
 // Đổi tên file = mở lại đấu trường từ đầu (mùa 1, 1.000 USDT mỗi bot). File cũ arena.json vẫn được giữ trên volume.
 const PATH=resolve(DIR,'arena-v2.json');
+const CU_LOG=resolve(DIR,'cuty-decisions.jsonl');
 const JEV_LOG=resolve(DIR,'jev-responses.jsonl'); // phản hồi Jev đã ghi, dùng để replay trong backtest
 const jevCfg=jevConfig();
 if(JEV_MISSING.length)console.warn('Thiếu bot gốc cho bảng Bot Jev: '+JEV_MISSING.join(', '));
@@ -104,7 +107,8 @@ async function rotate(){
     }
     archive.unshift({...seasonSummary(state),settled:now,rows:standings(state.accounts,market.marks),events:state.events,curves:state.curves});
   }
-  state={number:(state?.number||0)+1,start:now,end:nextMonth(now),symbols:top,accounts:BOTS.map(account),events:[],curves:Object.fromEntries(BOTS.map(b=>[b.id,[[now,RULES.capital]]])),processed:{},lastMarks:{},archive};
+  const cuTy=state?.cuTy;
+  state={cuTy,number:(state?.number||0)+1,start:now,end:nextMonth(now),symbols:top,accounts:BOTS.map(account),events:[],curves:Object.fromEntries(BOTS.map(b=>[b.id,[[now,RULES.capital]]])),processed:{},lastMarks:{},archive};
   dirty=true;
   lastKlines=0;
 }
@@ -138,7 +142,66 @@ async function liveSignals(now){
     state.processed[s]=b.t;dirty=true;
   }
   jevReview(series,now);
+  reviewCuTy(series,now);
   if(reads.some(result=>result.status==='rejected'))throw new Error('Một số cặp chưa nhận được nến mới');
+}
+let cuInflight=false;
+function cuSummary(now=Date.now()){
+  const m=state?.cuTy;
+  return {enabled:cuCfg.enabled,model:cuCfg.model,configured:Boolean(cuCfg.key),criticConfigured:Boolean(jevCfg.key),
+    status:!cuCfg.enabled?'disabled':cuInflight?'analyzing':m?.day===dayKey(now)&&m.used>=cuCfg.dailyBudget?'budget_exhausted':m?.log?.[0]?.status??'waiting',
+    used:m?.day===dayKey(now)?m.used:0,budget:cuCfg.dailyBudget,jevCalls:m?.day===dayKey(now)?m.jevCalls:0,usage:m?.usage??{},
+    nextAt:m?.nextAt??null,watch:m?.watch??null,lesson:m?.lessons?.[0]??'',log:(m?.log??[]).slice(0,12),joinedAt:state?.curves[CU_TY_ID]?.[0]?.[0]??null};
+}
+function reviewCuTy(series,now){
+  if(!cuCfg.enabled||cuInflight||!state||now>=state.end)return;
+  const season=state,a=season.accounts.find(x=>x.id===CU_TY_ID);
+  if(!a||season.symbols.some(s=>!fresh(s,now)))return;
+  const m=season.cuTy=cuMemory(season.cuTy,now);
+  if(m.used>=cuCfg.dailyBudget||!due(m,market.marks,now))return;
+  const marketData=marketContext(series,market.marks,market.ticker,now);
+  if(season.symbols.some(s=>!marketData[s]))return;
+  const context={at:now,market:marketData,portfolio:{cash:a.cash,...metrics(a,market.marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
+    rules:{...RULES,maxTradeRisk:cuCfg.maxTradeRisk,maxPortfolioRisk:cuCfg.maxPortfolioRisk},memory:{lessons:m.lessons,recent:m.log.slice(0,6)}};
+  const fingerprint=JSON.stringify(a.positions);
+  const charge=()=>{m.used++;dirty=true;persist();};
+  const note=(entry)=>{m.log.unshift(entry);m.log=m.log.slice(0,60);dirty=true;
+    try{appendFileSync(CU_LOG,JSON.stringify({season:season.number,context,...entry})+'\n');}catch{console.error('Cu Ty audit write failed');}};
+  m.lastAt=now;m.nextAt=now+(Object.keys(a.positions).length?cuCfg.activeMinutes:cuCfg.flatMinutes)*60000;m.watch=null;
+  try{charge();}catch{console.error('Cu Ty state persistence failed');return;}
+  cuInflight=true;
+  const run=async()=>{
+    let d,critic=null,model=cuCfg.model;
+    const ask=async ctx=>{const r=await askAI(ctx,cuCfg);model=r.model;
+      m.usage.input+=r.usage.input;m.usage.output+=r.usage.output;dirty=true;return r.decision;};
+    try{
+      d=await ask(context);
+      if(d.action==='INSPECT'){
+        if(!Object.hasOwn(marketData,d.symbol)||m.used>=cuCfg.dailyBudget)throw Error('Inspection unavailable or budget exhausted');
+        if(state!==season||dayKey(Date.now())!==m.day)throw Error('Expired inspection');
+        charge();context.inspection={symbol:d.symbol,candles:series[d.symbol].slice(-120).map(({t,o,h,l,c,v,tb})=>({t,o,h,l,c,v,tb}))};
+        d=await ask({...context,instruction:'Inspection supplied. Now choose a final action; do not INSPECT again.'});
+      }
+      if(state!==season)return;
+      if(['OPEN','ADD','MODIFY'].includes(d.action)){
+        if(!Object.hasOwn(marketData,d.symbol))throw Error('Invalid proposal symbol');
+        m.jevCalls++;dirty=true;persist();
+        try{critic=await critique(context,d,jevCfg);}catch{critic={approved:false,choice:'ERROR',confidence:null};}
+      }
+      const at=Date.now(),mark=market.marks[d.symbol],prev=marketData[d.symbol]?.mark;
+      const stale=state!==season||at>=season.end||at-now>cuCfg.maxAge||JSON.stringify(a.positions)!==fingerprint||
+        season.symbols.some(s=>!fresh(s,at))||Object.keys(marketData).some(s=>lastClosedBar[s]!==marketData[s].frames.m5.bar)||
+        (d.action!=='HOLD'&&(!prev||!mark||Math.abs(mark/prev-1)>0.003));
+      if(state!==season)return;
+      if(stale){note({at,model,decision:d,critic,status:'stale'});return;}
+      const result=execute(a,d,{marks:market.marks,symbols:season.symbols,now:at,cfg:cuCfg,approved:critic?.approved===true});
+      result.events.forEach(e=>record(e));
+      if(result.status==='executed'||result.status==='hold')plan(m,d,market.marks,at,cuCfg,Object.keys(a.positions).length>0);
+      note({at,model,decision:d,critic,status:result.status,reason:result.reason??null,events:result.events});persist();
+    }catch(e){if(state===season)note({at:Date.now(),model,decision:d??null,critic,status:'error',reason:String(e.message).slice(0,180)});}
+    finally{cuInflight=false;dirty=true;}
+  };
+  void run();
 }
 let jevInflight=false;
 const lastClosedBar={}; // nến 5m đã đóng mới nhất của mỗi cặp, để kiểm tra độ mới của phản hồi Jev
@@ -252,7 +315,7 @@ function snapshot(){
   for(const s of state?.symbols||[])if(fresh(s,now))marks[s]=market.marks[s];
   const recent=state?.events||[], accounts=state?.accounts||BOTS.map(account);
   const rows=standings(accounts,marks), traded=recent.some(x=>x.type==='open')||accounts.some(a=>a.count||Object.keys(a.positions).length);
-  return {now, rules:RULES, season:state?seasonSummary(state):null,
+  return {now, cuTy:cuSummary(now), rules:RULES, season:state?seasonSummary(state):null,
     archives:state?.archive.map(({number,start,end,settled,rows})=>({number,start,end,settled,winner:rows[0]}))||[],
     rows:traded?rows:BOTS.map(bot=>rows.find(x=>x.id===bot.id)),
     markets:(state?.symbols||[]).map(s=>({symbol:s,mark:marks[s],fresh:fresh(s,now),...market.ticker[s]})),
@@ -329,6 +392,7 @@ async function route(request){
   if(request.method!=='GET')return json({error:'Phương thức không hợp lệ'},405);
   if(p==='/health')return json({ok:true,market:snapshot().online,persistent:Boolean(process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.ARENA_DATA_DIR)});
   if(p==='/api/arena')return json(snapshot());
+  if(p==='/api/cuty')return json(cuSummary());
   if(p==='/api/season'){
     const archived=state?.archive.find(s=>s.number===Number(q.get('number')));
     return archived?json(archived):json({error:'Không tìm thấy mùa'},404);
