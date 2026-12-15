@@ -1,52 +1,71 @@
 import { AUTONOMOUS_BOT, LOOKBACK, RULES, STEP, account, close, metrics, protective, updateRisk } from './engine.mjs';
 import { askAI, critique, execute, marketContext, memory, plan } from './autonomous.mjs';
+import { HIGHER_TIMEFRAMES, HIGHER_WINDOW } from './cuty-timeframes.mjs';
 
+export const BACKTEST_VERSION = 2;
 export const SYMBOL = 'BTCUSDT';
 export const BAR_COUNT = 3 * 24 * 12;
 export const WARMUP_BARS = 66;
 export const REVIEW_COUNT = (BAR_COUNT - WARMUP_BARS) / 2;
 
-export async function loadBars(end, fetchImpl=fetch, base=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com'){
-  const start=end-BAR_COUNT*STEP;
+async function loadRange(start,end,interval,step,{fetchImpl=fetch,base=process.env.BINANCE_FUTURES_URL||'https://fapi.binance.com',signal}={}){
+  const count=(end-start)/step;
   const url=new URL('/fapi/v1/klines',base);
-  url.search=new URLSearchParams({symbol:SYMBOL,interval:'5m',startTime:start,endTime:end-1,limit:BAR_COUNT});
-  const response=await fetchImpl(url,{signal:AbortSignal.timeout(15000)});
+  url.search=new URLSearchParams({symbol:SYMBOL,interval,startTime:start,endTime:end-1,limit:count});
+  const timeout=AbortSignal.timeout(15000);
+  const response=await fetchImpl(url,{signal:signal?AbortSignal.any([signal,timeout]):timeout});
   if(!response.ok)throw new Error('Binance HTTP '+response.status);
   const rows=await response.json();
-  if(!Array.isArray(rows)||rows.length!==BAR_COUNT)throw new Error('Cần đủ '+BAR_COUNT+' nến BTC 5 phút');
+  if(!Array.isArray(rows)||rows.length!==count)throw new Error('Cần đủ '+count+' nến BTC '+interval);
   return rows.map((row,i)=>{
     const [t,o,h,l,c,v,closed,q,,tb]=row.map(Number);
-    if(t!==start+i*STEP||closed!==t+STEP-1||![o,h,l,c].every(x=>x>0&&Number.isFinite(x))||
+    if(t!==start+i*step||closed!==t+step-1||![o,h,l,c].every(x=>x>0&&Number.isFinite(x))||
        ![v,q,tb].every(x=>x>=0&&Number.isFinite(x))||l>Math.min(o,c)||h<Math.max(o,c)){
-      throw new Error('Nến BTC thiếu hoặc không hợp lệ tại '+new Date(start+i*STEP).toISOString());
+      throw new Error('Nến BTC thiếu hoặc không hợp lệ tại '+new Date(start+i*step).toISOString());
     }
     return {t,o,h,l,c,v,q,tb};
   });
 }
 
-export function newBacktest(bars,model){
+export function loadBars(end,fetchImpl,base,signal){
+  return loadRange(end-BAR_COUNT*STEP,end,'5m',STEP,{fetchImpl,base,signal});
+}
+
+export async function loadHigherHistory(start,end,options){
+  const frames=await Promise.all(Object.entries(HIGHER_TIMEFRAMES).map(async ([key,{interval,step}])=>{
+    const from=Math.floor(start/step)*step-HIGHER_WINDOW*step;
+    const to=Math.floor(end/step)*step;
+    return [key,await loadRange(from,to,interval,step,options)];
+  }));
+  return {[SYMBOL]:Object.fromEntries(frames)};
+}
+
+export function newBacktest(bars,model,higher={}){
   const start=bars[0].t;
-  return {version:1, symbol:SYMBOL,start,end:bars.at(-1).t+STEP,model,bars,next:WARMUP_BARS,
+  return {version:BACKTEST_VERSION, symbol:SYMBOL,start,end:bars.at(-1).t+STEP,model,bars,higher,next:WARMUP_BARS,
     account:account(AUTONOMOUS_BOT),memory:memory(null,start),decisions:[],events:[],
     equity:[[start,RULES.capital]],usage:{openai:0,jev:0,input:0,output:0}};
 }
 
-export async function runBacktest(run,{cfg,jev,save,ask=askAI,review=critique}){
+export async function runBacktest(run,{cfg,jev,save,signal,ask=askAI,review=critique}){
   const {bars,account:a,memory:m,usage}=run;
   const risk={...RULES,maxTradeRisk:cfg.maxTradeRisk,maxPortfolioRisk:cfg.maxPortfolioRisk};
   for(let i=run.next;i<bars.length;i+=2){
+    signal?.throwIfAborted();
     const {t:at,o:fill}=bars[i];
     const observed=bars.slice(Math.max(0,i-LOOKBACK),i);
     const previous=observed.at(-1).c, marks={[SYMBOL]:previous};
     const day=observed.slice(-288), prior=observed.at(-289);
     const ticker=prior?{[SYMBOL]:{change:(previous/prior.c-1)*100,volume:day.reduce((sum,b)=>sum+b.q,0)}}:{};
-    const context={at,market:marketContext({[SYMBOL]:observed},marks,ticker,at),
+    const context={at,market:marketContext({[SYMBOL]:observed},marks,ticker,at,run.higher),
       portfolio:{cash:a.cash,...metrics(a,marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
       rules:risk,memory:{lessons:m.lessons,recent:m.log.slice(0,6)},
       backtest:'Historical BTCUSDT only. Use only supplied observations. Reviews are every 10 minutes; reviewMinutes and watchPrice have no effect.'};
     const getDecision=async input=>{
+      signal?.throwIfAborted();
       usage.openai++;save(run);
-      const {decision,usage:tokens}=await ask(input,cfg);
+      const {decision,usage:tokens}=await ask(input,cfg,undefined,signal);
+      signal?.throwIfAborted();
       usage.input+=tokens.input;usage.output+=tokens.output;
       return decision;
     };
@@ -56,11 +75,13 @@ export async function runBacktest(run,{cfg,jev,save,ask=askAI,review=critique}){
       decision=await getDecision({...context,instruction:'Inspection supplied. Choose a final action; do not INSPECT again.'});
     }
     if(decision.symbol===SYMBOL&&['OPEN','ADD','MODIFY'].includes(decision.action)){
+      signal?.throwIfAborted();
       usage.jev++;save(run);
-      try{critic=await review(context,decision,jev);}
-      catch{critic={approved:false,choice:'ERROR',confidence:null};}
+      try{critic=await review(context,decision,jev,undefined,signal);}
+      catch{signal?.throwIfAborted();critic={approved:false,choice:'ERROR',confidence:null};}
     }
 
+    signal?.throwIfAborted();
     const events=[];
     const existing=a.positions[SYMBOL];
     const gapExit=existing&&protective(a,existing,{o:fill,h:fill,l:fill},at);

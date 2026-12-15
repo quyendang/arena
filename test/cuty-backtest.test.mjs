@@ -82,3 +82,34 @@ test('the public backtest log paginates saved reviews and rejects unauthorized s
     assert.equal(handle(new Request(url,{method:'POST'}),new URLSearchParams()).status,401);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('stopping an in-flight review leaves the last checkpoint ready to resume',async()=>{
+  const bars=Array.from({length:BAR_COUNT},(_,i)=>({t:start+i*STEP,o:100,h:101,l:99,c:100,v:10,q:1000,tb:5}));
+  const run=newBacktest(bars,'mock');
+  const controller=new AbortController();
+  const deps={cfg:config({}),jev:{},save:()=>{}};
+  const first=start+WARMUP_BARS*STEP;
+  let pending;
+  const inFlight=new Promise(resolve=>{pending=resolve;});
+  const task=runBacktest(run,{...deps,signal:controller.signal,ask:async(context,cfg,fetchImpl,signal)=>{
+    if(context.at===first)return response();
+    return new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+      pending(context.at);
+    });
+  }});
+  const interrupted=await inFlight;
+  controller.abort();
+  await assert.rejects(task,{name:'AbortError'});
+  assert.equal(run.decisions.length,1);
+  assert.equal(run.next,WARMUP_BARS+2);
+  assert.equal(run.events.length,0);
+  assert.equal(run.usage.openai,2);
+  const restart=new AbortController();
+  await assert.rejects(runBacktest(run,{...deps,signal:restart.signal,ask:async context=>{
+    assert.equal(context.at,interrupted);
+    restart.abort();
+    return response({action:'OPEN'});
+  }}),{name:'AbortError'});
+  assert.equal(run.decisions.length,1);
+});

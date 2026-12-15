@@ -5,6 +5,7 @@ import { BOTS as SIGNAL_BOTS, LIVE_BOTS as BOTS, LOOKBACK, RULES, STEP, account,
 import { dayKey, jevConfig } from './jev.mjs';
 import { createPushover } from './pushover.mjs';
 import { createBacktestApi } from './cuty-backtest-api.mjs';
+import { createHigherFrameCache } from './cuty-timeframes.mjs';
 import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, due, plan } from './autonomous.mjs';
 const cuCfg=cuConfig();
 const pushover=createPushover();
@@ -68,6 +69,7 @@ async function fetchBars(symbol,interval,options){
   if(!Array.isArray(rows))throw new Error('Binance trả dữ liệu nến không hợp lệ');
   return rows.map(candle).filter(b=>Number.isFinite(b.t)&&Number.isFinite(b.c)&&b.c>0);
 }
+const cuHigherFrames=createHigherFrameCache(fetchBars);
 async function tickers(){
   const rows=await api('/fapi/v1/ticker/24hr');
   market.ticker=Object.fromEntries(rows.map(x=>[x.symbol,{change:+x.priceChangePercent,volume:+x.quoteVolume,last:+x.lastPrice}]));
@@ -151,7 +153,8 @@ function reviewCuTy(series,now){
   if(!a||season.symbols.some(s=>!fresh(s,now)))return;
   const m=season.cuTy=cuMemory(season.cuTy,now);
   if(m.used>=cuCfg.dailyBudget||!due(m,market.marks,now))return;
-  const marketData=marketContext(series,market.marks,market.ticker,now);
+  const contextMarks={...market.marks};
+  const marketData=marketContext(series,contextMarks,market.ticker,now);
   if(season.symbols.some(s=>!marketData[s]))return;
   const context={at:now,market:marketData,portfolio:{cash:a.cash,...metrics(a,market.marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
     rules:{...RULES,maxTradeRisk:cuCfg.maxTradeRisk,maxPortfolioRisk:cuCfg.maxPortfolioRisk},memory:{lessons:m.lessons,recent:m.log.slice(0,6)}};
@@ -159,14 +162,18 @@ function reviewCuTy(series,now){
   const charge=()=>{m.used++;dirty=true;persist();};
   const note=(entry)=>{m.log.unshift(entry);m.log=m.log.slice(0,60);dirty=true;
     try{appendFileSync(CU_LOG,JSON.stringify({season:season.number,context,...entry})+'\n');}catch{console.error('Cu Ty audit write failed');}};
-  m.lastAt=now;m.nextAt=now+(Object.keys(a.positions).length?cuCfg.activeMinutes:cuCfg.flatMinutes)*60000;m.watch=null;
-  try{charge();}catch{console.error('Cu Ty state persistence failed');return;}
   cuInflight=true;
   const run=async()=>{
     let d,critic=null,model=cuCfg.model;
     const ask=async ctx=>{const r=await askAI(ctx,cuCfg);model=r.model;
       m.usage.input+=r.usage.input;m.usage.output+=r.usage.output;dirty=true;return r.decision;};
     try{
+      const higher=await cuHigherFrames(season.symbols,now);
+      if(state!==season||Date.now()>=season.end||season.symbols.some(s=>!fresh(s))||
+         Object.keys(marketData).some(s=>lastClosedBar[s]!==marketData[s].frames.m5.bar))return;
+      m.lastAt=now;m.nextAt=now+(Object.keys(a.positions).length?cuCfg.activeMinutes:cuCfg.flatMinutes)*60000;m.watch=null;
+      context.market=marketContext(series,contextMarks,market.ticker,now,higher);
+      charge();
       d=await ask(context);
       if(d.action==='INSPECT'){
         if(!Object.hasOwn(marketData,d.symbol)||m.used>=cuCfg.dailyBudget)throw Error('Inspection unavailable or budget exhausted');
