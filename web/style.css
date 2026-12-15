@@ -264,3 +264,22 @@ dialog[open]{animation:slide .28s cubic-bezier(.2,.8,.2,1)}
 @media (max-width:680px){.cuty-board .sec-head{flex-direction:column}.budget{text-align:left}.budget .meter{margin-left:0}}
 
 .wr small{display:block;font-size:10px;color:var(--ink)}
+
+.cuty-backtest{margin-bottom:24px}
+.cuty-backtest form{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}
+.cuty-backtest input{max-width:100%;min-width:0;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--card)}
+.cuty-backtest-progress{margin-top:16px;display:grid;gap:8px}
+.cuty-backtest-progress progress{width:100%;height:10px;border:0;border-radius:8px;background:var(--sand);accent-color:#7754a8}
+.cuty-backtest-progress progress::-webkit-progress-bar{border-radius:8px;background:var(--sand)}
+.cuty-backtest-progress progress::-webkit-progress-value{border-radius:8px;background:#7754a8}
+.cuty-backtest-log{margin-top:20px}
+.cuty-backtest-log h3{margin-bottom:8px;font-size:17px}
+.cuty-backtest-log table{min-width:640px}
+.cuty-backtest-log td{vertical-align:top}
+.cuty-backtest-log td:first-child{width:1%;font-size:13px;font-weight:600;white-space:nowrap}
+.cuty-backtest-log td:nth-child(3){width:48%;white-space:normal;overflow-wrap:anywhere}
+.cuty-backtest-log td small{display:block;color:var(--ink2);margin-top:4px}
+.cuty-review-action{display:inline-block;padding:8px 10px;border-radius:5px;background:#eee8f6;color:#563879;font-weight:700;white-space:nowrap}
+.cuty-review-pages{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px}
+.cuty-review-pages button{padding:8px 10px;border:1px solid var(--line2);border-radius:7px}
+@media(max-width:560px){.cuty-backtest form{align-items:stretch;flex-direction:column}.cuty-review-pages{justify-content:center}}

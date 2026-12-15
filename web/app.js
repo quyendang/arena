@@ -45,6 +45,7 @@ async function get(path){
 function setView(v){
   if(!['arena','backtest','rules'].includes(v))v='arena';
   view=v;
+  if(view==='backtest')void updateCuTyBacktest();
   for(const el of document.querySelectorAll('.view'))el.hidden=el.id!==v;
   for(const el of document.querySelectorAll('[data-view]'))el.setAttribute('aria-current',el.dataset.view===v?'page':'false');
   requestAnimationFrame(drawAll);
@@ -379,6 +380,92 @@ async function update(){
   }catch{lastFail=true;status();}
 }
 
+/* ---------- backtest Cu Tý ---------- */
+const cutyReviewActions={HOLD:'Giữ nguyên',OPEN:'Mở vị thế',CLOSE:'Đóng vị thế',REDUCE:'Giảm vị thế',ADD:'Tăng vị thế',MODIFY:'Sửa SL/TP',INSPECT:'Xem thêm nến'};
+const cutyReviewResults={hold:'Giữ nguyên',executed:'Đã mô phỏng',protected:'SL/TP hoặc thanh lý',rejected:'Bị từ chối',stale:'Giá đã đổi'};
+const cutyRunStatus={idle:'Chưa có lượt chạy',running:'Đang chạy',paused:'Tạm dừng',completed:'Đã hoàn tất'};
+let cutyPage=1,cutyRequest=0,cutySubmitting=false,cutyRowsKey='',cutyPollFailed=false;
+function renderCuTyBacktest(data){
+  cutyPage=data.page;
+  const form=$('cuty-backtest-form'),button=$('run-cuty-backtest');
+  form.hidden=!data.enabled;
+  $('cuty-backtest-unavailable').hidden=data.enabled;
+  button.disabled=cutySubmitting||data.status==='running';
+  button.textContent=data.status==='running'?'Đang chạy…':data.status==='paused'?'Tiếp tục backtest':'Chạy backtest Cu Tý';
+  const summary=cutyRunStatus[data.status]+' · '+data.count+'/'+data.total+' lượt đánh giá'+(data.message?' · '+data.message:'');
+  const status=$('cuty-backtest-status');
+  if(status.textContent!==summary)status.textContent=summary;
+  const progress=$('cuty-backtest-progress');progress.max=data.total;progress.value=data.count;
+  const meta=$('cuty-backtest-meta');
+  meta.hidden=!data.end;
+  meta.textContent=data.end?[fullDate.format(data.start)+' – '+fullDate.format(data.end),
+    data.usage?data.usage.openai+' lượt OpenAI · '+data.usage.jev+' lượt Jev':null].filter(Boolean).join(' · '):'';
+  const result=$('cuty-backtest-result');
+  result.hidden=!data.result;
+  result.textContent=data.result?'ROI '+pct(data.result.roi)+' · Drawdown '+cash(data.result.drawdown)+'% · '+data.result.count+' lệnh đóng':'';
+  $('cuty-backtest-log').hidden=!data.count;
+  const key=[data.end,data.count,data.page].join('/');
+  if(key!==cutyRowsKey){
+    cutyRowsKey=key;
+    $('cuty-backtest-rows').innerHTML=data.reviews.map(({at,decision,critic,status,reason})=>{
+      const heading=cutyReviewActions[decision.action]||decision.action;
+      const direction=decision.side===1?' · Long':decision.side===-1?' · Short':'';
+      const verdict=critic?{APPROVE:critic.approved?'Jev duyệt':'Jev không duyệt',REJECT:'Jev từ chối',ERROR:'Jev lỗi'}[critic.choice]:'';
+      return '<tr><td class="mono">'+fullDate.format(at)+'</td><td><span class="cuty-review-action">'+esc(heading+direction)+'</span></td>'+
+        '<td>'+esc(decision.reason||'—')+(decision.invalidation?'<small>Mất hiệu lực khi '+esc(decision.invalidation)+'</small>':'')+'</td>'+
+        '<td><b>'+esc(cutyReviewResults[status]||status)+'</b>'+(verdict?'<small>'+esc(verdict)+(ok(critic.confidence)?' · '+cash(100*critic.confidence)+'%':'')+'</small>':'')+
+        (reason?'<small>'+esc(reason)+'</small>':'')+'</td></tr>';
+    }).join('');
+  }
+  $('cuty-log-page').textContent=data.page+'/'+data.pages;
+  $('cuty-log-newer').disabled=data.page===1;
+  $('cuty-log-older').disabled=data.page===data.pages;
+}
+function cutyBacktestError(message){
+  const el=$('cuty-backtest-error');
+  if(el.textContent!==message)el.textContent=message;
+  el.hidden=!message;
+}
+async function updateCuTyBacktest(page=cutyPage){
+  if(view!=='backtest'||cutySubmitting)return;
+  cutyPage=page;
+  const req=++cutyRequest;
+  try{
+    const data=await get('/api/cuty/backtest?page='+page);
+    if(req!==cutyRequest)return;
+    renderCuTyBacktest(data);
+    if(cutyPollFailed){cutyPollFailed=false;cutyBacktestError('');}
+  }catch{
+    if(req===cutyRequest){
+      cutyPollFailed=true;
+      cutyBacktestError('Chưa tải được nhật ký đánh giá. Hệ thống sẽ tự thử lại.');
+    }
+  }
+}
+$('cuty-log-newer').addEventListener('click',()=>void updateCuTyBacktest(cutyPage-1));
+$('cuty-log-older').addEventListener('click',()=>void updateCuTyBacktest(cutyPage+1));
+$('cuty-backtest-form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(cutySubmitting)return;
+  cutySubmitting=true;++cutyRequest;
+  const button=$('run-cuty-backtest'),input=$('cuty-backtest-token');
+  button.disabled=true;
+  cutyPollFailed=false;
+  cutyBacktestError('');
+  try{
+    const response=await fetch('/api/cuty/backtest',{method:'POST',headers:{Authorization:'Bearer '+input.value},signal:AbortSignal.timeout(10000)});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Chưa khởi động được backtest.');
+    input.value='';
+    cutySubmitting=false;
+    renderCuTyBacktest(data);
+  }catch(error){button.disabled=false;cutyBacktestError(error.message);}
+  finally{
+    cutySubmitting=false;
+    void updateCuTyBacktest();
+  }
+});
+
 /* ---------- sự kiện ---------- */
 $('backtest-form').addEventListener('submit',async ev=>{
   ev.preventDefault();
@@ -423,5 +510,6 @@ for(const id of ['candles','equity','backtest-equity'])ro.observe($(id));
 document.fonts?.ready.then(drawAll);
 setView(location.hash.slice(1));update();
 setInterval(update,4500);
+setInterval(updateCuTyBacktest,4000);
 setInterval(renderClock,30000);
 setInterval(updateChart,6000);

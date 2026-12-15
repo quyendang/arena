@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { BOTS as SIGNAL_BOTS, LIVE_BOTS as BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, rsiSeries, signals, standings, updateRisk } from './engine.mjs';
 import { dayKey, jevConfig } from './jev.mjs';
 import { createPushover } from './pushover.mjs';
+import { createBacktestApi } from './cuty-backtest-api.mjs';
 import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, due, plan } from './autonomous.mjs';
 const cuCfg=cuConfig();
 const pushover=createPushover();
@@ -12,6 +13,7 @@ const DIR=process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ARENA_DATA_DIR ||
 const PATH=resolve(DIR,'arena-v2.json');
 const CU_LOG=resolve(DIR,'cuty-decisions.jsonl');
 const jevCfg=jevConfig();
+const cutyBacktest=createBacktestApi({cfg:cuCfg,jev:jevCfg});
 const CHARTS={'5m':STEP,'15m':900000,'1h':3600000,'4h':14400000};
 const assets=Object.fromEntries(['index.html','app.js','style.css'].map(name=>[name,readFileSync(new URL('./web/'+name,import.meta.url),'utf8')]));
 let state=null;
@@ -311,6 +313,7 @@ async function runBacktest(symbols,days){
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 async function route(request){
   const url=new URL(request.url),p=url.pathname,q=url.searchParams;
+  if(p==='/api/cuty/backtest')return cutyBacktest(request,q);
   if(request.method!=='GET')return json({error:'Phương thức không hợp lệ'},405);
   if(p==='/health')return json({ok:true,market:snapshot().online,persistent:Boolean(process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.ARENA_DATA_DIR)});
   if(p==='/api/arena')return json(snapshot());
@@ -346,7 +349,7 @@ else{
   const {createServer}=await import('node:http');
   createServer(async(req,res)=>{
     try{
-      const response=await route(new Request('http://127.0.0.1'+req.url,{method:req.method}));
+      const response=await route(new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers}));
       res.writeHead(response.status,Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     }catch(error){console.error(error.message);res.writeHead(500);res.end();}

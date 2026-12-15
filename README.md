@@ -36,3 +36,20 @@ Trong Railway Variables, đặt `PUSHOVER_APP_TOKEN` bằng API token của ứn
 Thông báo vị thế Long dùng âm `pnl`, vị thế Short dùng âm `cash`. Cả hai là âm tùy chỉnh trên tài khoản Pushover sở hữu API token.
 
 Thông báo áp dụng cho lệnh mô phỏng của Cu Tý 1993, gồm mở hoặc tăng vị thế, đóng một phần hoặc toàn bộ, SL, TP, thanh lý và tất toán cuối mùa. Tin nhắn có cặp, hướng, giá khớp và PnL sau phí khi có. Hàng đợi nằm trong trạng thái mùa. Lỗi mạng và lỗi máy chủ được thử lại tối đa ba lần. Lỗi gửi không ảnh hưởng giao dịch mô phỏng.
+
+## Backtest riêng cho Cu Tý 1993
+
+Backtest độc lập dùng đúng 3 ngày nến BTCUSDT perpetual khung 5 phút của Binance. 66 nến đầu (5 giờ 30 phút) nằm trong cửa sổ để khởi tạo chỉ báo. Sau đó bot phân tích 399 lần, mỗi lần thêm 2 nến đã đóng vào lịch sử. Các chỉ báo cần nhiều dữ liệu hơn, như khung 4 giờ, sẽ xuất hiện khi đủ nến. Danh mục và bài học được giữ qua từng lượt.
+
+Lệnh được khớp theo giá mở cửa nến kế tiếp. SL/TP được kiểm tra trên từng nến 5 phút bằng quy tắc backtest của Arena. Mô phỏng dùng dữ liệu OHLCV theo nến, nên đường đi giá bên trong một nến và diễn biến giá mark thực tế có thể khác.
+
+```sh
+npm run backtest:cuty
+npm run backtest:cuty -- --end 2026-12-15T22:20:00+07:00 --run
+```
+
+Lệnh đầu chỉ xem trước cửa sổ và số lần gọi. Lệnh có `--run` cần `OPENAI_API_KEY` và `JEV_API_KEY`, dùng cấu hình model của Cu Tý. Một lượt chạy mới có 399 lượt gọi OpenAI chính, tối đa thêm 399 lượt INSPECT và 399 lượt Jev nếu có đề xuất cần phản biện. Backtest có chi phí API riêng và không dùng ngân sách ngày của Arena live.
+
+Kết quả JSON ở `data/cuty-backtests/` (hoặc thư mục do `ARENA_DATA_DIR` chỉ định), gồm đường vốn, ROI, drawdown, giao dịch, quyết định và số lượt gọi API. Chạy lại với cùng `--end` sau khi bị gián đoạn để tiếp tục từ lượt đã lưu. Lượt đang chạy dở có thể gọi lại API. Nếu tiến trình buộc phải dừng mà còn tệp `.lock`, chỉ xóa tệp đó sau khi xác nhận tiến trình đã thoát. Backtest không cập nhật tài khoản live và không gửi Pushover.
+
+Để chạy từ tab **Backtest** trên web, đặt `CUTY_BACKTEST_ADMIN_TOKEN` thành một chuỗi bí mật riêng trên Railway. Nhập chuỗi đó ở mục **Backtest Cu Tý 1993** để bắt đầu hoặc tiếp tục. Trang tự cập nhật tiến độ và nhật ký gồm thời điểm mô phỏng, quyết định, lý do, kết quả và phản biện Jev. Người xem trang có thể đọc nhật ký gần nhất. Chỉ người có mã quản trị mới có thể bắt đầu lượt chạy. Mã quản trị không được lưu trong trình duyệt.

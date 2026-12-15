@@ -88,9 +88,42 @@
   <!-- BACKTEST -->
   <section id="backtest" class="view" hidden>
     <div class="hero sub">
-      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1><p>Backtest gồm 20 bot gốc. Cu Tý 1993 chưa có backtest AI.</p></div>
+      <div><div class="kicker"><span>Backtest</span><b>Nến 5 phút lịch sử Binance Futures</b></div><h1>Thử các bot trên quá khứ</h1></div>
     </div>
+    <section class="card cuty-backtest" aria-labelledby="cuty-backtest-title">
+      <div class="sec-head tight">
+        <div><h2 id="cuty-backtest-title">Backtest Cu Tý 1993</h2><p>BTC/USDT · 3 ngày · đánh giá mỗi 10 phút</p></div>
+      </div>
+      <form id="cuty-backtest-form" hidden>
+        <label for="cuty-backtest-token">Mã quản trị backtest</label>
+        <input id="cuty-backtest-token" type="password" autocomplete="off" required>
+        <button id="run-cuty-backtest" class="primary" type="submit">Chạy backtest Cu Tý</button>
+      </form>
+      <p id="cuty-backtest-unavailable" class="note" hidden>Chưa bật chức năng chạy trên web. Nhật ký đã lưu vẫn có thể xem tại đây.</p>
+      <p id="cuty-backtest-error" class="status-line neg" role="alert" hidden></p>
+      <div class="cuty-backtest-progress">
+        <p id="cuty-backtest-status" role="status">Đang tải nhật ký…</p>
+        <progress id="cuty-backtest-progress" aria-label="Tiến độ backtest Cu Tý" max="399" value="0"></progress>
+      </div>
+      <p id="cuty-backtest-meta" class="note" hidden></p>
+      <p id="cuty-backtest-result" class="mono" hidden></p>
+      <div class="cuty-backtest-log" id="cuty-backtest-log" hidden>
+        <h3 id="cuty-review-title">Nhật ký đánh giá</h3>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="cuty-review-title">
+          <table class="results">
+            <thead><tr><th scope="col">Mốc mô phỏng</th><th scope="col">Quyết định</th><th scope="col">Lý do</th><th scope="col">Kết quả</th></tr></thead>
+            <tbody id="cuty-backtest-rows"></tbody>
+          </table>
+        </div>
+        <nav class="cuty-review-pages" aria-label="Trang nhật ký đánh giá">
+          <button type="button" id="cuty-log-newer">Mới hơn</button>
+          <span id="cuty-log-page" class="mono"></span>
+          <button type="button" id="cuty-log-older">Cũ hơn</button>
+        </nav>
+      </div>
+    </section>
     <section class="card bt-config">
+      <div class="sec-head tight"><h2>Backtest 20 bot gốc</h2></div>
       <form id="backtest-form">
         <label>Thị trường<select id="backtest-pair" name="symbol" disabled><option value="all">Tất cả cặp trong mùa</option></select></label>
         <fieldset class="seg big" aria-label="Khoảng dữ liệu"><legend>Khoảng dữ liệu</legend>

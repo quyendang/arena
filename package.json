@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "backtest:cuty": "node scripts/cuty-backtest.mjs",
     "test": "node --test test/*.test.mjs"
   }
 }
