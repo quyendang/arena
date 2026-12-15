@@ -25,10 +25,11 @@ export function createPushover(env=process.env, fetchImpl=fetch){
     const action=actions.get(event.type);
     if(!token||!user||event.id!==CU_TY_ID||!action)return null;
     const side=event.side===1?'Long':'Short';
+    const sound=event.side===1?'pnl':'cash';
     const lines=[action, 'Giá khớp '+formatPrice.format(event.price)+' USDT'];
     if(Number.isFinite(event.margin))lines.push('Ký quỹ '+formatPrice.format(event.margin)+' USDT · '+event.leverage+'×');
     if(Number.isFinite(event.pnl))lines.push('PnL sau phí '+formatPnl.format(event.pnl)+' USDT');
-    return {title:'Cu Tý 1993 · '+event.symbol+' '+side,message:lines.join('\n'),timestamp:Math.floor(event.t/1000),attempts:0,nextAt:0};
+    return {title:'Cu Tý 1993 · '+event.symbol+' '+side,message:lines.join('\n'),sound,timestamp:Math.floor(event.t/1000),attempts:0,nextAt:0};
   }
 
   async function flush(queue,changed){
@@ -38,11 +39,13 @@ export function createPushover(env=process.env, fetchImpl=fetch){
     let failure='Không kết nối được';
     let retry=true;
     try{
-      const {title,message,timestamp}=item;
+      const {title,message,timestamp,sound}=item;
+      const body=new URLSearchParams({token,user,title,message,timestamp});
+      if(sound)body.set('sound',sound);
       const response=await fetchImpl(endpoint,{
         method:'POST',
         redirect:'error',
-        body:new URLSearchParams({token,user,title,message,timestamp}),
+        body,
         signal:AbortSignal.timeout(8000),
       });
       if(response.ok&&(await response.json()).status===1){

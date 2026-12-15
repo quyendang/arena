@@ -18,19 +18,20 @@ test('Cu Tý fills send opening and protective exit notifications',async()=>{
   const result=execute(a,decision,{marks:{BTCUSDT:100},symbols:['BTCUSDT'],now:1000,cfg:config({}),approved:true});
   const opening=result.events[0];
   const exit=protective(a,a.positions.BTCUSDT,{o:94,h:94,l:94},2000);
-  const queue=[pushover.notice(opening),pushover.notice(exit)];
+  const queue=[pushover.notice(opening),pushover.notice(exit),pushover.notice({...opening,side:-1})];
   assert.equal(pushover.notice({...opening,id:'ranger'}),null);
   assert.equal(pushover.notice({...opening,type:'ai_modify'}),null);
   assert.equal(createPushover({PUSHOVER_APP_TOKEN:env.PUSHOVER_APP_TOKEN}).notice(opening),null);
   assert.match(pushover.notice({...exit,type:'ai_reduce'}).message,/Đóng một phần/);
-  for(let i=0;i<2;i++)await pushover.flush(queue,()=>{});
+  for(let i=0;i<3;i++)await pushover.flush(queue,()=>{});
   assert.equal(queue.length,0);
-  assert.deepEqual(requests.map(r=>[r.url,r.method,r.body.token,r.body.user]),Array(2).fill([
+  assert.deepEqual(requests.map(r=>[r.url,r.method,r.body.token,r.body.user]),Array(3).fill([
     'https://api.pushover.net/1/messages.json','POST',env.PUSHOVER_APP_TOKEN,env.PUSHOVER_USER_KEY,
   ]));
   assert.match(requests[0].body.title,/Cu Tý 1993 · BTCUSDT Long/);
   assert.match(requests[0].body.message,/Mở vị thế.*Ký quỹ 50 USDT · 3×/s);
   assert.match(requests[1].body.message,/Dừng lỗ.*PnL sau phí -/s);
+  assert.deepEqual(requests.map(r=>r.body.sound),['pnl','pnl','cash']);
 });
 
 test('A temporary Pushover failure keeps the message queued for retry',async()=>{

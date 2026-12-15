@@ -33,4 +33,6 @@ Decision journal, bài học và lịch đánh thức lưu cùng arena-v2.json t
 
 Trong Railway Variables, đặt `PUSHOVER_APP_TOKEN` bằng API token của ứng dụng Pushover và `PUSHOVER_USER_KEY` bằng User Key của người nhận. Cần có cả hai biến để bật thông báo. Xem [Pushover Message API](https://pushover.net/api).
 
+Thông báo vị thế Long dùng âm `pnl`, vị thế Short dùng âm `cash`. Cả hai là âm tùy chỉnh trên tài khoản Pushover sở hữu API token.
+
 Thông báo áp dụng cho lệnh mô phỏng của Cu Tý 1993, gồm mở hoặc tăng vị thế, đóng một phần hoặc toàn bộ, SL, TP, thanh lý và tất toán cuối mùa. Tin nhắn có cặp, hướng, giá khớp và PnL sau phí khi có. Hàng đợi nằm trong trạng thái mùa. Lỗi mạng và lỗi máy chủ được thử lại tối đa ba lần. Lỗi gửi không ảnh hưởng giao dịch mô phỏng.
