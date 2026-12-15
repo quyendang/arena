@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { BOTS as SIGNAL_BOTS, LIVE_BOTS as BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, rsiSeries, signals, standings, updateRisk } from './engine.mjs';
 import { dayKey, jevConfig } from './jev.mjs';
@@ -16,6 +17,12 @@ const jevCfg=jevConfig();
 const cutyBacktest=createBacktestApi({cfg:cuCfg,jev:jevCfg});
 const CHARTS={'5m':STEP,'15m':900000,'1h':3600000,'4h':14400000};
 const assets=Object.fromEntries(['index.html','app.js','style.css'].map(name=>[name,readFileSync(new URL('./web/'+name,import.meta.url),'utf8')]));
+const versionedAssets=new Map(['app.js','style.css'].map(file=>{
+  const hash=createHash('sha256').update(assets[file]).digest('hex').slice(0,16);
+  const url='/assets/'+hash+'/'+file;
+  assets['index.html']=assets['index.html'].replace('"/'+file+'"','"'+url+'"');
+  return [url,file];
+}));
 let state=null;
 try{ state=JSON.parse(readFileSync(PATH,'utf8')); }
 catch(error){if(error.code!=='ENOENT')throw error;}
@@ -339,9 +346,11 @@ async function route(request){
     if(!state||![7,14,30].includes(days)||!(s==='all'||state.symbols.includes(s)))return json({error:'Cặp hoặc khoảng thời gian không hợp lệ'},400);
     try{return json(await runBacktest(s==='all'?[...state.symbols]:[s],days));}catch(e){return json({error:e.message},e.status||503);}
   }
-  const file=p==='/'?'index.html':p.slice(1);
+  const versionedFile=versionedAssets.get(p);
+  const file=versionedFile??(p==='/'?'index.html':p.slice(1));
   if(!Object.hasOwn(assets,file))return new Response('Not found',{status:404});
-  return new Response(assets[file],{headers:{'Content-Type':({'index.html':'text/html','app.js':'text/javascript','style.css':'text/css'})[file]+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-cache','Content-Security-Policy':"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'"}});
+  const cacheControl=versionedFile?'public, max-age=31536000, immutable':'no-cache';
+  return new Response(assets[file],{headers:{'Content-Type':({'index.html':'text/html','app.js':'text/javascript','style.css':'text/css'})[file]+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':cacheControl,'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'"}});
 }
 const port=Number(process.env.PORT||3000);
 if(typeof Bun!=='undefined')Bun.serve({port,hostname:'0.0.0.0',idleTimeout:90,fetch:route});
