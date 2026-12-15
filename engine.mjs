@@ -73,7 +73,7 @@ export function resample(a,ms){
   }
   return out.filter(b=>b.n===ms/STEP);
 }
-function rsiSeries(c,n=14){
+export function rsiSeries(c,n=14){
   const out=Array(c.length).fill(50);let up=0,down=0;
   for(let i=1;i<c.length;i++){
     const d=c[i]-c[i-1];

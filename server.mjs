@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BOTS as SIGNAL_BOTS, LIVE_BOTS as BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, signals, standings, updateRisk } from './engine.mjs';
+import { BOTS as SIGNAL_BOTS, LIVE_BOTS as BOTS, LOOKBACK, RULES, STEP, account, backtest, close, metrics, protective, route as routeSignal, rsiSeries, signals, standings, updateRisk } from './engine.mjs';
 import { dayKey, jevConfig } from './jev.mjs';
 import { createPushover } from './pushover.mjs';
 import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, due, plan } from './autonomous.mjs';
@@ -262,7 +262,9 @@ async function chart(symbol,interval){
   if(!chartInflight.has(key)){
     const request=fetchBars(symbol,interval,{limit:180}).then(rows=>{
       if(!rows.length)throw new Error('Cặp này chưa có dữ liệu nến');
-      const result={symbol,interval,rows,updated:Date.now()};chartCache.set(key,result);return result;
+      const period=14, rsi=rsiSeries(rows.map(b=>b.c),period);
+      const result={symbol,interval,rows:rows.map((b,i)=>({...b,rsi:i>=period?rsi[i]:null})),updated:Date.now()};
+      chartCache.set(key,result);return result;
     }).catch(error=>{if(cached)return {...cached,stale:true};throw error;}).finally(()=>chartInflight.delete(key));
     chartInflight.set(key,request);
   }

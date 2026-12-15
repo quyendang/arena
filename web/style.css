@@ -124,7 +124,7 @@ button.tick:hover{background:#ffffff12}
 .tf button{padding:5px 11px;border-radius:7px;font:500 12px var(--mono);color:var(--ink2)}
 .tf button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
 .chart{position:relative;height:300px;margin-top:14px}
-.candles-box{height:380px}
+.candles-box{height:502px}
 .chart canvas{width:100%;height:100%;display:block}
 .tip{position:absolute;top:8px;left:8px;font:500 11px var(--mono);background:var(--ink);color:var(--paper);padding:6px 9px;border-radius:7px;pointer-events:none}
 .cover{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:14px;background:var(--card)}
