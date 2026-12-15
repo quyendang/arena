@@ -57,7 +57,8 @@
     <section class="card cuty-board" aria-labelledby="cuty-title">
       <div class="sec-head tight"><div><h2 id="cuty-title">Cu Tý 1993</h2><p>Trader AI tự chủ · OpenAI phân tích, Jev phản biện · Tiền mô phỏng</p></div><div class="budget" id="cuty-budget"></div></div>
       <p id="cuty-status" class="cuty-note">Đang tải…</p>
-      <p id="cuty-plan"></p>
+      <p id="cuty-plan" class="cuty-note"></p>
+      <div id="cuty-scenarios" class="cuty-scenarios" hidden></div>
       <button class="primary" data-bot="cuty1993">Xem vị thế và đường vốn</button>
       <h3 class="cuty-log-title">Nhật ký quyết định</h3>
       <div id="cuty-log" class="cuty-log"></div>
@@ -92,8 +93,13 @@
     </div>
     <section class="card cuty-backtest" aria-labelledby="cuty-backtest-title">
       <div class="sec-head tight">
-        <div><h2 id="cuty-backtest-title">Backtest Cu Tý 1993</h2><p>BTC/USDT · 3 ngày · đánh giá mỗi 10 phút</p></div>
+        <div><h2 id="cuty-backtest-title">Backtest Cu Tý 1993</h2><p>BTC/USDT · AI tự hẹn đánh giá sau 5–60 phút và có thể xem lại sớm khi giá chạm mốc.</p></div>
+        <div class="seg" role="group" id="cuty-modes" aria-label="Kỳ backtest Cu Tý" hidden>
+          <button type="button" data-mode="latest" aria-pressed="true">3 ngày gần nhất</button>
+          <button type="button" data-mode="reference" aria-pressed="false">Kỳ 399 lượt</button>
+        </div>
       </div>
+      <p id="cuty-reference-period" class="cuty-note" hidden></p>
       <form id="cuty-backtest-form" hidden>
         <label for="cuty-backtest-token">Mã quản trị backtest</label>
         <input id="cuty-backtest-token" type="password" autocomplete="off" required>
@@ -104,10 +110,17 @@
       <p id="cuty-backtest-error" class="status-line neg" role="alert" hidden></p>
       <div class="cuty-backtest-progress">
         <p id="cuty-backtest-status" role="status">Đang tải nhật ký…</p>
-        <progress id="cuty-backtest-progress" aria-label="Tiến độ backtest Cu Tý" max="399" value="0"></progress>
+        <progress id="cuty-backtest-progress" aria-label="Thời gian thị trường đã mô phỏng" max="100" value="0"></progress>
       </div>
-      <p id="cuty-backtest-meta" class="note" hidden></p>
-      <p id="cuty-backtest-result" class="mono" hidden></p>
+      <p id="cuty-backtest-meta" class="cuty-note" hidden></p>
+      <p id="cuty-backtest-usage" class="cuty-note" hidden></p>
+      <div id="cuty-backtest-result" class="cuty-stats" hidden></div>
+      <div id="cuty-backtest-scenarios" class="cuty-scenarios" hidden></div>
+      <details id="cuty-breakdown" class="cuty-details" hidden>
+        <summary>Lý do giữ nguyên và chiến thuật</summary>
+        <div id="cuty-breakdown-list"></div>
+      </details>
+      <div id="cuty-comparison" hidden></div>
       <div class="cuty-backtest-log" id="cuty-backtest-log" hidden>
         <h3 id="cuty-review-title">Nhật ký đánh giá</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="cuty-review-title">

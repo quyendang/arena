@@ -6,7 +6,7 @@ import { dayKey, jevConfig } from './jev.mjs';
 import { createPushover } from './pushover.mjs';
 import { createBacktestApi } from './cuty-backtest-api.mjs';
 import { createHigherFrameCache } from './cuty-timeframes.mjs';
-import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, due, plan } from './autonomous.mjs';
+import { CU_TY_ID, config as cuConfig, memory as cuMemory, marketContext, askAI, critique, execute, wakeReason, reviewMemory, plan } from './autonomous.mjs';
 const cuCfg=cuConfig();
 const pushover=createPushover();
 const BASE=process.env.BINANCE_FUTURES_URL || 'https://fapi.binance.com';
@@ -110,6 +110,11 @@ async function rotate(){
     archive.unshift({...seasonSummary(state),settled:now,rows:standings(state.accounts,market.marks),events:state.events,curves:state.curves});
   }
   const cuTy=state?.cuTy, pushoverOutbox=state?.pushoverOutbox;
+  if(cuTy){
+    cuTy.scenarios=(cuTy.scenarios??[]).filter(s=>top.includes(s.symbol));
+    if(!top.includes(cuTy.watch?.symbol))cuTy.watch=null;
+    cuTy.observations={};
+  }
   state={cuTy,pushoverOutbox,number:(state?.number||0)+1,start:now,end:nextMonth(now),symbols:top,accounts:BOTS.map(account),events:[],curves:Object.fromEntries(BOTS.map(b=>[b.id,[[now,RULES.capital]]])),processed:{},lastMarks:{},archive};
   dirty=true;
   lastKlines=0;
@@ -142,36 +147,42 @@ async function liveSignals(now){
 let cuInflight=false;
 function cuSummary(now=Date.now()){
   const m=state?.cuTy;
-  return {enabled:cuCfg.enabled,model:cuCfg.model,configured:Boolean(cuCfg.key),criticConfigured:Boolean(jevCfg.key),
+  return {version:3,scenarios:(m?.scenarios??[]).filter(s=>s.expiresAt>now),enabled:cuCfg.enabled,model:cuCfg.model,configured:Boolean(cuCfg.key),criticConfigured:Boolean(jevCfg.key),
     status:!cuCfg.enabled?'disabled':cuInflight?'analyzing':m?.day===dayKey(now)&&m.used>=cuCfg.dailyBudget?'budget_exhausted':m?.log?.[0]?.status??'waiting',
     used:m?.day===dayKey(now)?m.used:0,budget:cuCfg.dailyBudget,jevCalls:m?.day===dayKey(now)?m.jevCalls:0,usage:m?.usage??{},
-    nextAt:m?.nextAt??null,watch:m?.watch??null,lesson:m?.lessons?.[0]??'',log:(m?.log??[]).slice(0,12),joinedAt:state?.curves[CU_TY_ID]?.[0]?.[0]??null};
+    nextAt:Math.max(m?.nextAt||0,m?.retryAt||0)||null,watch:m?.watch??null,lesson:m?.lessons?.[0]??'',log:(m?.log??[]).slice(0,12),joinedAt:state?.curves[CU_TY_ID]?.[0]?.[0]??null};
 }
 function reviewCuTy(series,now){
   if(!cuCfg.enabled||cuInflight||!state||now>=state.end)return;
   const season=state,a=season.accounts.find(x=>x.id===CU_TY_ID);
   if(!a||season.symbols.some(s=>!fresh(s,now)))return;
   const m=season.cuTy=cuMemory(season.cuTy,now);
-  if(m.used>=cuCfg.dailyBudget||!due(m,market.marks,now))return;
-  const contextMarks={...market.marks};
+  if(m.used>=cuCfg.dailyBudget||now<m.retryAt)return;
+  const observations=m.observations??{};
+  const contextMarks=Object.fromEntries(season.symbols.map(s=>[s,market.marks[s]]));
+  const wake=wakeReason(m,contextMarks,now,observations);
+  if(!wake)return;
   const marketData=marketContext(series,contextMarks,market.ticker,now);
   if(season.symbols.some(s=>!marketData[s]))return;
-  const context={at:now,market:marketData,portfolio:{cash:a.cash,...metrics(a,market.marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
-    rules:{...RULES,maxTradeRisk:cuCfg.maxTradeRisk,maxPortfolioRisk:cuCfg.maxPortfolioRisk},memory:{lessons:m.lessons,recent:m.log.slice(0,6)}};
+  const context={at:now,wakeReason:wake,market:marketData,portfolio:{cash:a.cash,...metrics(a,market.marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
+    rules:{...RULES,maxTradeRisk:cuCfg.maxTradeRisk,maxPortfolioRisk:cuCfg.maxPortfolioRisk},memory:reviewMemory(m,now),
+    budget:{remainingCalls:cuCfg.dailyBudget-m.used,reset:'00:00 UTC+7',includesInspection:true}};
   const fingerprint=JSON.stringify(a.positions);
   const charge=()=>{m.used++;dirty=true;persist();};
-  const note=(entry)=>{m.log.unshift(entry);m.log=m.log.slice(0,60);dirty=true;
+  const note=(entry)=>{entry.wake=wake;entry.nextAt=Math.max(m.nextAt,m.retryAt||0);m.log.unshift(entry);m.log=m.log.slice(0,60);dirty=true;
     try{appendFileSync(CU_LOG,JSON.stringify({season:season.number,context,...entry})+'\n');}catch{console.error('Cu Ty audit write failed');}};
   cuInflight=true;
+  m.observations={};
   const run=async()=>{
-    let d,critic=null,model=cuCfg.model;
+    let d,critic=null,model=cuCfg.model,committed=false;
     const ask=async ctx=>{const r=await askAI(ctx,cuCfg);model=r.model;
       m.usage.input+=r.usage.input;m.usage.output+=r.usage.output;dirty=true;return r.decision;};
     try{
       const higher=await cuHigherFrames(season.symbols,now);
       if(state!==season||Date.now()>=season.end||season.symbols.some(s=>!fresh(s))||
          Object.keys(marketData).some(s=>lastClosedBar[s]!==marketData[s].frames.m5.bar))return;
-      m.lastAt=now;m.nextAt=now+(Object.keys(a.positions).length?cuCfg.activeMinutes:cuCfg.flatMinutes)*60000;m.watch=null;
+      // Preserve the armed watches until a complete response consumes them.
+      m.retryAt=now+STEP;
       context.market=marketContext(series,contextMarks,market.ticker,now,higher);
       charge();
       d=await ask(context);
@@ -195,10 +206,20 @@ function reviewCuTy(series,now){
       if(stale){note({at,model,decision:d,critic,status:'stale'});return;}
       const result=execute(a,d,{marks:market.marks,symbols:season.symbols,now:at,cfg:cuCfg,approved:critic?.approved===true});
       result.events.forEach(e=>record(e));
-      if(result.status==='executed'||result.status==='hold')plan(m,d,market.marks,at,cuCfg,Object.keys(a.positions).length>0);
-      note({at,model,decision:d,critic,status:result.status,reason:result.reason??null,events:result.events});persist();
+      const scenarioEvents=plan(m,d,contextMarks,now,{status:result.status,observations});
+      committed=true;delete m.retryAt;
+      note({at,model,decision:d,critic,status:result.status,reason:result.reason??null,events:result.events,scenarioEvents});persist();
     }catch(e){if(state===season)note({at:Date.now(),model,decision:d??null,critic,status:'error',reason:String(e.message).slice(0,180)});}
-    finally{cuInflight=false;dirty=true;}
+    finally{
+      // Preserve pre-request touches on provider failures and stale snapshots.
+      if(!committed&&state===season){
+        for(const [symbol,old] of Object.entries(observations)){
+          const recent=m.observations[symbol];
+          m.observations[symbol]=recent?{...recent,l:Math.min(old.l,recent.l),h:Math.max(old.h,recent.h)}:old;
+        }
+      }
+      cuInflight=false;dirty=true;
+    }
   };
   void run();
 }
@@ -211,7 +232,16 @@ async function cycle(){
     else await marks();
     const now=Date.now();
     const current=state.symbols.filter(s=>fresh(s,now));
-    for(const s of current)state.lastMarks[s]=market.marks[s];
+    for(const s of current){
+      const price=market.marks[s];
+      state.lastMarks[s]=price;
+      // Keep brief mark touches until fresh candles allow an AI review.
+      if(cuCfg.enabled&&state.cuTy){
+        const ranges=state.cuTy.observations??={};
+        const old=ranges[s];
+        ranges[s]={l:Math.min(old?.l??price,price),h:Math.max(old?.h??price,price),observedAt:now};
+      }
+    }
     for(const a of state.accounts){
       for(const p of Object.values(a.positions)){
         if(!fresh(p.symbol,now))continue;

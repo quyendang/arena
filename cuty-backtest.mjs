@@ -1,12 +1,12 @@
 import { AUTONOMOUS_BOT, LOOKBACK, RULES, STEP, account, close, metrics, protective, updateRisk } from './engine.mjs';
-import { askAI, critique, execute, marketContext, memory, plan } from './autonomous.mjs';
+import { askAI, critique, execute, marketContext, memory, plan, wakeReason, reviewMemory, expireScenarios } from './autonomous.mjs';
 import { HIGHER_TIMEFRAMES, HIGHER_WINDOW } from './cuty-timeframes.mjs';
+import { beginShadow, advanceShadows } from './cuty-report.mjs';
 
-export const BACKTEST_VERSION = 2;
+export const BACKTEST_VERSION = 3;
 export const SYMBOL = 'BTCUSDT';
 export const BAR_COUNT = 3 * 24 * 12;
-export const WARMUP_BARS = 66;
-export const REVIEW_COUNT = (BAR_COUNT - WARMUP_BARS) / 2;
+export const WARMUP_BARS = LOOKBACK;
 
 async function loadRange(start,end,interval,step,{fetchImpl=fetch,base=process.env.BINANCE_FUTURES_URL||'https://fapi.binance.com',signal}={}){
   const count=(end-start)/step;
@@ -40,82 +40,109 @@ export async function loadHigherHistory(start,end,options){
   return {[SYMBOL]:Object.fromEntries(frames)};
 }
 
-export function newBacktest(bars,model,higher={}){
-  const start=bars[0].t;
-  return {version:BACKTEST_VERSION, symbol:SYMBOL,start,end:bars.at(-1).t+STEP,model,bars,higher,next:WARMUP_BARS,
-    account:account(AUTONOMOUS_BOT),memory:memory(null,start),decisions:[],events:[],
-    equity:[[start,RULES.capital]],usage:{openai:0,jev:0,input:0,output:0}};
+export function newBacktest(bars,model,higher,warmup,{mode='latest',tradeStart=bars[0].t}={}){
+  const start=bars[0].t, next=(tradeStart-start)/STEP;
+  if(!Number.isInteger(next)||next<0||next>=bars.length||warmup?.length!==WARMUP_BARS||
+     warmup.some((bar,i)=>bar.t!==start+(i-WARMUP_BARS)*STEP)||bars.some((bar,i)=>bar.t!==start+i*STEP)){
+    throw new Error('Thiếu nến khởi tạo hoặc thời điểm bắt đầu không hợp lệ.');
+  }
+  return {version:BACKTEST_VERSION,mode,symbol:SYMBOL,start,tradeStart,simulatedAt:tradeStart,
+    end:bars.at(-1).t+STEP,model,warmup,bars,higher,next,
+    account:account(AUTONOMOUS_BOT),memory:memory(null,tradeStart),decisions:[],events:[],
+    equity:[[tradeStart,RULES.capital]],usage:{openai:0,jev:0,input:0,output:0}};
+}
+
+// Only closed candles and the last observed price enter the AI request.
+// The current bar (including its opening price) is used only after both replies.
+function reviewContext(run,observed,marks,at,wake,cfg){
+  const a=run.account,day=observed.slice(-288),prior=observed.at(-289);
+  const ticker={[SYMBOL]:{change:(marks[SYMBOL]/prior.c-1)*100,volume:day.reduce((sum,b)=>sum+b.q,0)}};
+  const market=marketContext({[SYMBOL]:observed},marks,ticker,at,run.higher);
+  const frames=market[SYMBOL]?.frames;
+  if(!frames||['m5','m15','h1','h4'].some(tf=>!Number.isFinite(frames[tf]?.ema200))){
+    throw new Error('Thiếu lịch sử đa khung tại '+new Date(at).toISOString());
+  }
+  return {at,market,wakeReason:wake,
+    portfolio:{cash:a.cash,...metrics(a,marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
+    rules:{...RULES,maxTradeRisk:cfg.maxTradeRisk,maxPortfolioRisk:cfg.maxPortfolioRisk},
+    memory:reviewMemory(run.memory,at),
+    backtest:'Historical BTCUSDT only. Reviews and price alerts are checked at closed M5 boundaries. Use only supplied observations.'};
 }
 
 export async function runBacktest(run,{cfg,jev,save,signal,ask=askAI,review=critique}){
   const {bars,account:a,memory:m,usage}=run;
-  const risk={...RULES,maxTradeRisk:cfg.maxTradeRisk,maxPortfolioRisk:cfg.maxPortfolioRisk};
-  for(let i=run.next;i<bars.length;i+=2){
+  const history=run.warmup.concat(bars);
+  for(let i=run.next;i<bars.length;i++){
     signal?.throwIfAborted();
-    const {t:at,o:fill}=bars[i];
-    const observed=bars.slice(Math.max(0,i-LOOKBACK),i);
-    const previous=observed.at(-1).c, marks={[SYMBOL]:previous};
-    const day=observed.slice(-288), prior=observed.at(-289);
-    const ticker=prior?{[SYMBOL]:{change:(previous/prior.c-1)*100,volume:day.reduce((sum,b)=>sum+b.q,0)}}:{};
-    const context={at,market:marketContext({[SYMBOL]:observed},marks,ticker,at,run.higher),
-      portfolio:{cash:a.cash,...metrics(a,marks),positions:structuredClone(a.positions),history:a.history.slice(0,20)},
-      rules:risk,memory:{lessons:m.lessons,recent:m.log.slice(0,6)},
-      backtest:'Historical BTCUSDT only. Use only supplied observations. Reviews are every 10 minutes; reviewMinutes and watchPrice have no effect.'};
-    const getDecision=async input=>{
+    const bar=bars[i],at=bar.t,last=history[WARMUP_BARS+i-1];
+    const marks={[SYMBOL]:last.c},closed={[SYMBOL]:last};
+    const wake=wakeReason(m,marks,at,closed);
+    if(wake){
+      const observed=history.slice(i,i+WARMUP_BARS);
+      const context=reviewContext(run,observed,marks,at,wake,cfg);
+      const getDecision=async input=>{
+        signal?.throwIfAborted();
+        usage.openai++;save(run);
+        const {decision,usage:tokens}=await ask(input,cfg,undefined,signal);
+        signal?.throwIfAborted();
+        usage.input+=tokens.input;usage.output+=tokens.output;
+        return decision;
+      };
+      let decision=await getDecision(context),critic=null;
+      if(decision.action==='INSPECT'&&decision.symbol===SYMBOL){
+        context.inspection={symbol:SYMBOL,candles:observed.slice(-120)};
+        decision=await getDecision({...context,instruction:'Inspection supplied. Choose a final action; do not INSPECT again.'});
+      }
+      if(decision.symbol===SYMBOL&&['OPEN','ADD','MODIFY'].includes(decision.action)){
+        signal?.throwIfAborted();
+        usage.jev++;save(run);
+        try{critic=await review(context,decision,jev,undefined,signal);}
+        catch{signal?.throwIfAborted();critic={approved:false,choice:'ERROR',confidence:null};}
+      }
       signal?.throwIfAborted();
-      usage.openai++;save(run);
-      const {decision,usage:tokens}=await ask(input,cfg,undefined,signal);
-      signal?.throwIfAborted();
-      usage.input+=tokens.input;usage.output+=tokens.output;
-      return decision;
-    };
-    let decision=await getDecision(context), critic=null;
-    if(decision.action==='INSPECT'&&decision.symbol===SYMBOL){
-      context.inspection={symbol:SYMBOL,candles:observed.slice(-120)};
-      decision=await getDecision({...context,instruction:'Inspection supplied. Choose a final action; do not INSPECT again.'});
-    }
-    if(decision.symbol===SYMBOL&&['OPEN','ADD','MODIFY'].includes(decision.action)){
-      signal?.throwIfAborted();
-      usage.jev++;save(run);
-      try{critic=await review(context,decision,jev,undefined,signal);}
-      catch{signal?.throwIfAborted();critic={approved:false,choice:'ERROR',confidence:null};}
-    }
 
-    signal?.throwIfAborted();
-    const events=[];
-    const existing=a.positions[SYMBOL];
-    const gapExit=existing&&protective(a,existing,{o:fill,h:fill,l:fill},at);
-    if(gapExit)events.push(gapExit);
-    let result={status:'protected'};
-    if(!gapExit){
-      if(decision.action!=='HOLD'&&Math.abs(fill/previous-1)>.003){
+      // Commit the decision, its memory and the fill bar together. No await after this point.
+      const entry={at,wake,decision,critic},fill=bar.o;
+      const position=a.positions[SYMBOL];
+      const gapExit=position&&protective(a,position,{o:fill,h:fill,l:fill},at);
+      let result;
+      if(gapExit){
+        run.events.push(gapExit);
+        result={status:'protected'};
+      }else if(decision.action!=='HOLD'&&Math.abs(fill/last.c-1)>.003){
         result={status:'stale',reason:'Giá mở nến kế lệch hơn 0,3% so với giá lúc đánh giá'};
       }else{
-        result=execute(a,decision,{marks:{[SYMBOL]:fill},symbols:[SYMBOL],now:at,cfg,approved:critic?.approved===true});
-        events.push(...result.events);
-        if(['executed','hold'].includes(result.status))plan(m,decision,marks,at,cfg,Boolean(a.positions[SYMBOL]));
+        const ctx={marks:{[SYMBOL]:fill},symbols:[SYMBOL],now:at,cfg,approved:critic?.approved===true};
+        beginShadow(run,entry,ctx);
+        result=execute(a,decision,ctx);
+        run.events.push(...result.events);
       }
+      entry.status=result.status;
+      entry.reason=result.reason??null;
+      entry.scenarioEvents=plan(m,decision,marks,at,{status:result.status,observations:closed});
+      entry.nextAt=m.nextAt;
+      run.decisions.push(entry);
+      const {shadow,...logEntry}=entry;
+      m.log.unshift(logEntry);m.log=m.log.slice(0,60);
     }
-    for(const bar of bars.slice(i,i+2)){
-      const position=a.positions[SYMBOL], closeAt=bar.t+STEP-1;
-      if(position){
-        const exit=protective(a,position,bar,closeAt);
-        if(exit)events.push(exit);
-      }
-      if(closeAt===run.end-1&&a.positions[SYMBOL]){
-        events.push(close(a,a.positions[SYMBOL],bar.c,closeAt,'backtest_end'));
-      }
-      const currentMarks={[SYMBOL]:bar.c};
-      updateRisk(a,currentMarks);
-      run.equity.push([closeAt,metrics(a,currentMarks).equity]);
+
+    // Even while the AI sleeps, every 5m candle can close a position.
+    const closeAt=at+STEP-1,position=a.positions[SYMBOL];
+    if(position){
+      const exit=protective(a,position,bar,closeAt);
+      if(exit)run.events.push(exit);
+      else if(closeAt===run.end-1)run.events.push(close(a,position,bar.c,closeAt,'backtest_end'));
     }
-    const entry={at,decision,critic,status:result.status,reason:result.reason??null};
-    run.decisions.push(entry);
-    run.events.push(...events);
-    m.log.unshift(entry);m.log=m.log.slice(0,60);
-    run.next=i+2;
-    if(run.next===bars.length)run.result=metrics(a,{[SYMBOL]:bars.at(-1).c});
-    save(run);
+    advanceShadows(run,bar);
+    const currentMarks={[SYMBOL]:bar.c};
+    updateRisk(a,currentMarks);
+    run.equity.push([closeAt,metrics(a,currentMarks).equity]);
+    run.next=i+1;run.simulatedAt=at+STEP;
+    if(run.next===bars.length){
+      run.finalScenarioEvents=expireScenarios(m,run.end);
+      run.result=metrics(a,currentMarks);
+    }
+    if(wake||run.result)save(run);
   }
   return run;
 }

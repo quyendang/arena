@@ -62,9 +62,17 @@ function status(){
 function renderCuTy(){
   const j=snapshot.cuTy;if(!j)return;
   $('cuty-budget').textContent=j.used+'/'+j.budget+' lượt OpenAI hôm nay';
-  $('cuty-status').textContent=!j.configured?'Cần thêm OPENAI_API_KEY trên Railway.':!j.criticConfigured?'Cần JEV_API_KEY.':!j.enabled?'Bot đang tắt.':(j.status==='analyzing'?'Đang phân tích':j.status==='error'?'Lỗi đánh giá':j.status==='budget_exhausted'?'Hết ngân sách hôm nay':j.status==='waiting'?'Đang chờ dữ liệu':'Trạng thái: '+j.status)+' · '+j.model;
-  $('cuty-plan').textContent=(j.joinedAt?'Tham gia từ '+fullDate.format(j.joinedAt)+'. ':'')+(j.nextAt?'Đánh giá lại: '+fullDate.format(j.nextAt)+'. ':'')+(j.watch?'Theo dõi '+j.watch.symbol+' tại '+price(j.watch.price)+'. ':'')+(j.lesson?'Bài học: '+j.lesson:'');
-  $('cuty-log').innerHTML=j.log.length?j.log.map(x=>'<div class="cuty-note"><b>'+esc(x.decision?.action||'ERROR')+' '+esc(x.decision?.symbol||'')+'</b> · '+esc(x.status)+' · '+timeOnly.format(x.at)+'<p>'+esc(x.decision?.reason||x.reason||'')+'</p><small>'+esc(x.critic?'Jev: '+x.critic.choice+(x.critic.confidence==null?'':' '+Math.round(x.critic.confidence*100)+'%'):'Không cần Jev')+(x.reason?' · '+x.reason:'')+'</small></div>').join(''):'<p class="blank">Chưa có quyết định AI.</p>';
+  const state={analyzing:'Đang phân tích',budget_exhausted:'Hết ngân sách hôm nay',waiting:'Đang chờ dữ liệu'};
+  $('cuty-status').textContent=!j.configured?'Cần thêm OPENAI_API_KEY trên Railway.':!j.criticConfigured?'Cần JEV_API_KEY.':!j.enabled?'Bot đang tắt.':(state[j.status]||cutyReviewResults[j.status]||j.status)+' · '+j.model;
+  $('cuty-plan').textContent=[j.nextAt&&j.enabled&&j.status!=='budget_exhausted'?'Đánh giá tiếp lúc '+fullDate.format(j.nextAt):null,
+    j.watch?'Theo dõi '+j.watch.symbol+' tại '+price(j.watch.price):null,
+    j.joinedAt?'Tham gia từ '+fullDate.format(j.joinedAt):null,j.lesson?'Bài học gần nhất · '+j.lesson:null].filter(Boolean).join(' · ');
+  renderScenarios('cuty-scenarios',j.scenarios);
+  $('cuty-log').innerHTML=j.log.length?j.log.map(x=>{
+    const d=x.decision;
+    return '<div class="cuty-note"><b>'+esc([decisionLabel(d),d?.symbol,d?.strategy].filter(Boolean).join(' · '))+'</b> · '+fullDate.format(x.at)+
+      '<p>'+esc(d?.reason||x.reason||'')+'</p>'+decisionNotes(x)+'<small>'+esc([cutyReviewResults[x.status],criticLabel(x.critic),reviewSchedule(x),d&&cutyFailure(x)].filter(Boolean).join(' · '))+'</small></div>';
+  }).join(''):'<p class="blank">Chưa có quyết định AI.</p>';
 }
 function renderHero(){
   const {positions,season,rules}=snapshot, rows=snapshot.rows, active=rows.some(r=>r.count||r.positions);
@@ -381,49 +389,154 @@ async function update(){
 }
 
 /* ---------- backtest Cu Tý ---------- */
-const cutyReviewActions={HOLD:'Giữ nguyên',OPEN:'Mở vị thế',CLOSE:'Đóng vị thế',REDUCE:'Giảm vị thế',ADD:'Tăng vị thế',MODIFY:'Sửa SL/TP',INSPECT:'Xem thêm nến'};
-const cutyReviewResults={hold:'Giữ nguyên',executed:'Đã mô phỏng',protected:'SL/TP hoặc thanh lý',rejected:'Bị từ chối',stale:'Giá đã đổi'};
+const cutyReviewActions={HOLD:'Giữ nguyên',OPEN:'Đề xuất mở',CLOSE:'Đóng vị thế',REDUCE:'Giảm vị thế',ADD:'Tăng vị thế',MODIFY:'Sửa SL/TP',INSPECT:'Xem thêm nến'};
+const cutyReviewResults={hold:'Giữ nguyên',executed:'Đã khớp mô phỏng',protected:'SL/TP hoặc thanh lý',rejected:'Không thực thi',stale:'Dữ liệu đã đổi',error:'Lỗi đánh giá'};
 const cutyRunStatus={idle:'Chưa có lượt chạy',running:'Đang chạy',stopping:'Đang dừng',paused:'Tạm dừng',completed:'Đã hoàn tất'};
-let cutyPage=1,cutyRequest=0,cutySubmitting=false,cutyRowsKey='',cutyPollFailed=false,cutyBacktestEnd=null,cutyStopToken='';
+const cutyScenarioEvents={created:'Tạo',updated:'Cập nhật',triggered:'Kích hoạt',cancelled:'Hủy',expired:'Hết hạn',opened:'Mở vị thế'};
+const cutySide=s=>s===1?'Long':s===-1?'Short':'';
+const rate=n=>ok(n)?cash(n)+'%':'—';
+const usdt=n=>ok(n)?signed(n)+' USDT':'—';
+function decisionLabel(d){
+  return d?[cutyReviewActions[d.action]||d.action,cutySide(d.side)].filter(Boolean).join(' '):'Lỗi đánh giá';
+}
+function criticLabel(c){
+  if(!c)return '';
+  const verdict={APPROVE:c.approved?'Jev duyệt':'Jev dưới ngưỡng 80%',REJECT:'Jev từ chối',ERROR:'Jev lỗi'};
+  return (verdict[c.choice]||'Jev')+(ok(c.confidence)?' · Xác suất phê duyệt '+rate(c.confidence*100):'');
+}
+function cutyFailure(x){
+  if(!x.reason)return '';
+  const reason={
+    'entry bounds or Jev veto':'Đề xuất mở vượt giới hạn hoặc chưa được duyệt',
+    'add bounds or Jev veto':'Đề xuất tăng vị thế vượt giới hạn hoặc chưa được duyệt',
+    'risk cap':'Vượt hạn mức rủi ro','insufficient margin':'Không đủ ký quỹ',
+    'invalid protection':'SL hoặc TP không hợp lệ','no position':'Chưa có vị thế',
+    'invalid reduction':'Khối lượng giảm không hợp lệ','invalid action/symbol':'Hành động hoặc cặp không hợp lệ',
+    'Jev veto on protection change':'Jev không duyệt thay đổi SL/TP','nonpositive equity':'Đã hết vốn'
+  };
+  if(x.critic&&!x.critic.approved&&['entry bounds or Jev veto','add bounds or Jev veto'].includes(x.reason))return '';
+  return Object.hasOwn(reason,x.reason)?reason[x.reason]:x.reason;
+}
+function reviewSchedule(x){
+  return [x.wake==='scheduled'?'Đúng lịch':x.wake,x.nextAt?'Hẹn '+fullDate.format(x.nextAt):null].filter(Boolean).join(' · ');
+}
+function decisionNotes({decision:d,scenarioEvents=[]}){
+  if(!d)return '';
+  const events=scenarioEvents.map(e=>[cutyScenarioEvents[e.type]||e.type,e.symbol,cutySide(e.side)].join(' '));
+  const changes=(d.scenarios||[]).filter(s=>s.evidence).map(s=>s.symbol+' '+cutySide(s.side)+' · '+s.evidence);
+  const size=['OPEN','ADD'].includes(d.action)?cash(d.margin)+' USDT × '+int(d.leverage)+' · SL '+price(d.stop)+' · TP '+price(d.take):null;
+  return [d.holdReason,size,d.sizingReason,d.invalidation?'Điều kiện hủy · '+d.invalidation:null,
+    ...events,...changes,d.watchPrice>0?'Theo dõi tại '+price(d.watchPrice):null].filter(Boolean)
+    .map(line=>'<small>'+esc(line)+'</small>').join('');
+}
+function renderScenarios(id,scenarios){
+  const node=$(id);
+  node.hidden=!scenarios?.length;
+  if(node.hidden)return;
+  const html='<h3>Kịch bản đang theo dõi ('+scenarios.length+')</h3><div class="cuty-scenario-list">'+scenarios.map(s=>{
+    const zone=s.low===s.high?price(s.low):price(s.low)+' – '+price(s.high);
+    return '<div><p><b>'+esc(s.symbol+' '+cutySide(s.side))+'</b> · '+esc(s.strategy)+' · <span class="mono">'+zone+'</span></p>'+
+      '<p>'+esc(s.thesis)+'</p><p><b>Kích hoạt</b> · '+esc(s.trigger)+'</p><p><b>Hủy</b> · '+esc(s.invalidation)+'</p>'+
+      '<p>'+(s.triggeredAt?'Kích hoạt lúc '+fullDate.format(s.triggeredAt)+' · ':'')+
+      (s.watchPrice>0?'Mốc theo dõi '+price(s.watchPrice)+' · ':'')+'Hết hạn lúc '+fullDate.format(s.expiresAt)+'</p></div>';
+  }).join('')+'</div>';
+  if(node.innerHTML!==html)node.innerHTML=html;
+}
+function shadowNote(shadow){
+  if(!shadow)return '';
+  if(shadow.pending)return '<small>Giả định mở lệnh · Đang theo dõi</small>';
+  return '<small>Giả định mở tại '+price(shadow.entry)+' · '+esc(reasonName[shadow.type]||shadow.type)+' lúc '+fullDate.format(shadow.t)+
+    ' tại '+price(shadow.exit)+' · <b class="'+cls(shadow.pnl)+'">'+usdt(shadow.pnl)+'</b></small>';
+}
+function renderCuTyReview(x){
+  const d=x.decision;
+  const schedule=reviewSchedule(x),critic=criticLabel(x.critic),failure=cutyFailure(x);
+  const outcome=x.status==='hold'?'Không gửi Jev':cutyReviewResults[x.status]||x.status;
+  return '<tr><td>'+fullDate.format(x.at)+(schedule?'<small>'+esc(schedule)+'</small>':'')+'</td>'+
+    '<td><b>'+esc(decisionLabel(d))+'</b>'+(d?.strategy?'<small>'+esc(d.strategy)+'</small>':'')+'</td>'+
+    '<td>'+esc(d?.reason||'—')+decisionNotes(x)+'</td>'+
+    '<td><b>'+esc(outcome)+'</b>'+(critic?'<small>'+esc(critic)+'</small>':'')+
+    (failure?'<small>'+esc(failure)+'</small>':'')+shadowNote(x.shadow)+'</td></tr>';
+}
+function renderCuTyStats({stats:s,result,reference,mode,legacy}){
+  const stats=$('cuty-backtest-result'),detail=$('cuty-breakdown'),compare=$('cuty-comparison');
+  const lines=[];
+  if(result)lines.push(['Kết quả',['ROI '+pct(result.roi),'Sụt giảm tối đa '+rate(result.drawdown),
+    int(s?.closed??result.count)+' vị thế đã đóng',s?'Thắng '+rate(s.winRate):null,s?'PnL trung bình '+usdt(s.avgPnl):null]]);
+  if(s){
+    lines.push(['Đề xuất mở',[int(s.proposals)+' đề xuất ('+int(s.long)+' Long, '+int(s.short)+' Short)',rate(s.proposalRate)+' số lượt đánh giá',cash(s.proposalsPerDay)+' đề xuất/ngày']],
+      ['Jev xét lệnh mở',[int(s.approvals)+' duyệt',int(s.rejections)+' từ chối',int(s.belowThreshold)+' dưới ngưỡng 80%',int(s.errors)+' lỗi',int(s.opens)+' vị thế đã mở']]);
+    if(!legacy&&s.scenarios){
+      const c=s.scenarios;
+      lines.push(['Kịch bản',[int(c.created)+' mới',int(c.triggered)+' kích hoạt',int(c.cancelled)+' hủy',int(c.expired)+' hết hạn']]);
+    }
+    if(!legacy&&s.shadow){
+      const h=s.shadow;
+      lines.push(['Nếu Jev duyệt',[int(h.total)+' lệnh giả định',int(h.wins)+' thắng',int(h.losses)+' thua',int(h.flat)+' hòa',int(h.pending)+' đang chờ','PnL sau phí '+usdt(h.pnl)]]);
+    }
+  }
+  stats.hidden=!lines.length;
+  stats.innerHTML=lines.map(([title,values])=>'<div><b>'+title+'</b><span>'+values.filter(Boolean).join(' · ')+'</span></div>').join('')+
+    (!legacy&&s?.shadow?.total?'<p class="cuty-note">Các lệnh Jev không duyệt được mô phỏng riêng với SL/TP ban đầu. PnL giả định không tính vào ROI.</p>':'');
+  detail.hidden=!s||legacy;
+  if(!detail.hidden){
+    detail.querySelector('summary').textContent='Lý do giữ nguyên ('+int(s.holds)+' lượt) và chiến thuật';
+    $('cuty-breakdown-list').innerHTML=[['Lý do giữ nguyên',s.holdReasons],['Chiến thuật',s.strategies]].map(([title,counts])=>{
+      const rows=Object.entries(counts||{}).sort((a,b)=>b[1]-a[1]);
+      return '<div><b>'+title+'</b>'+(rows.length?rows.map(([name,count])=>'<p>'+esc(name)+' · '+int(count)+'</p>').join(''):'<p>Chưa ghi nhận</p>')+'</div>';
+    }).join('');
+  }
+  compare.hidden=mode!=='reference'||!reference?.stats;
+  if(compare.hidden)return;
+  const old=reference.stats;
+  const metrics=[['Lượt đánh giá','reviews',int],['Giữ nguyên','holds',int],['Đề xuất mở','proposals',int],['Đề xuất / lượt đánh giá','proposalRate',rate],
+    ['Đề xuất / ngày','proposalsPerDay',cash],['Jev duyệt','approvals',int],['Vị thế đã mở','opens',int],['ROI','roi',pct]];
+  compare.innerHTML='<h3>So sánh cùng kỳ</h3>'+(s&&!result?'<p class="cuty-note">V3 đang hiển thị kết quả một phần. V2 đã chạy hết kỳ.</p>':'')+'<table><thead><tr><th scope="col">Chỉ số</th><th scope="col">V2 đã lưu</th><th scope="col">V3</th></tr></thead><tbody>'+
+    metrics.map(([label,key,fmt])=>'<tr><th scope="row">'+label+'</th><td>'+fmt(key==='roi'?reference.result?.roi:old[key])+'</td>'+
+      '<td>'+fmt(key==='roi'?result?.roi:s?.[key])+'</td></tr>').join('')+'</tbody></table>';
+}
+let cutyPage=1,cutyRequest=0,cutySubmitting=false,cutyPollFailed=false,cutyStopToken='',cutyMode='',cutyRun=null;
 function renderCuTyBacktest(data){
+  cutyRun=data;
   cutyPage=data.page;
   const form=$('cuty-backtest-form'),button=$('run-cuty-backtest'),stop=$('stop-cuty-backtest');
-  const active=['running','stopping'].includes(data.status);
-  cutyBacktestEnd=data.end;
+  const active=['running','stopping'].includes(data.status),replay=data.mode==='reference';
   if(!active)cutyStopToken='';
-  form.hidden=!data.enabled;
+  const modes=$('cuty-modes'),period=$('cuty-reference-period');
+  modes.hidden=!data.reference;
+  for(const tab of modes.querySelectorAll('button')){
+    tab.setAttribute('aria-pressed',String(tab.dataset.mode===(data.mode||'latest')));
+    tab.disabled=active;
+  }
+  period.hidden=!replay||!data.reference;
+  if(!period.hidden)period.textContent='Kỳ tham chiếu từ '+fullDate.format(data.reference.start)+' đến '+fullDate.format(data.reference.end)+'. Chỉ chạy V3, dùng kết quả V2 đã lưu để so sánh.';
+  form.hidden=!data.enabled||(replay&&data.status==='completed');
   $('cuty-backtest-unavailable').hidden=data.enabled;
   button.hidden=active;
   button.disabled=cutySubmitting||active;
-  button.textContent=data.status==='paused'&&!data.legacy?'Tiếp tục backtest':'Chạy backtest Cu Tý';
+  button.textContent=data.status==='paused'&&!data.legacy?'Tiếp tục backtest':replay?'Chạy lại kỳ dữ liệu cũ':'Chạy backtest Cu Tý';
   stop.hidden=!active;
   stop.disabled=cutySubmitting||data.status==='stopping';
-  const summary=cutyRunStatus[data.status]+' · '+data.count+'/'+data.total+' lượt đánh giá'+(data.message?' · '+data.message:'');
+  const summary=[cutyRunStatus[data.status],data.legacy?'Báo cáo cũ V'+(data.version||1):null,
+    data.end&&ok(data.progress)?rate(data.progress):null,int(data.count)+' lượt đánh giá',data.message].filter(Boolean).join(' · ');
   const status=$('cuty-backtest-status');
   if(status.textContent!==summary)status.textContent=summary;
-  const progress=$('cuty-backtest-progress');progress.max=data.total;progress.value=data.count;
+  const progress=$('cuty-backtest-progress');
+  progress.hidden=!data.end||!ok(data.progress);
+  progress.value=data.progress||0;
   const meta=$('cuty-backtest-meta');
   meta.hidden=!data.end;
   meta.textContent=data.end?[fullDate.format(data.start)+' – '+fullDate.format(data.end),
-    data.usage?data.usage.openai+' lượt OpenAI · '+data.usage.jev+' lượt Jev':null,
-    data.legacy?'Kết quả dùng bộ dữ liệu H1/H4 cũ':null].filter(Boolean).join(' · '):'';
-  const result=$('cuty-backtest-result');
-  result.hidden=!data.result;
-  result.textContent=data.result?'ROI '+pct(data.result.roi)+' · Drawdown '+cash(data.result.drawdown)+'% · '+data.result.count+' lệnh đóng':'';
+    data.simulatedAt&&!data.result?'Đã mô phỏng tới '+fullDate.format(data.simulatedAt):null,
+    data.nextAt&&!data.result?'Hẹn đánh giá lúc '+fullDate.format(data.nextAt):null].filter(Boolean).join(' · '):'';
+  const usage=$('cuty-backtest-usage'),u=data.usage;
+  usage.hidden=!u;
+  if(u)usage.textContent=int(u.openai)+' lượt OpenAI · '+int(u.jev)+' lượt Jev · '+int(u.input)+' token vào · '+int(u.output)+' token ra';
+  renderCuTyStats(data);
+  renderScenarios('cuty-backtest-scenarios',data.scenarios);
   $('cuty-backtest-log').hidden=!data.count;
-  const key=[data.end,data.count,data.page].join('/');
-  if(key!==cutyRowsKey){
-    cutyRowsKey=key;
-    $('cuty-backtest-rows').innerHTML=data.reviews.map(({at,decision,critic,status,reason})=>{
-      const heading=cutyReviewActions[decision.action]||decision.action;
-      const direction=decision.side===1?' · Long':decision.side===-1?' · Short':'';
-      const verdict=critic?{APPROVE:critic.approved?'Jev duyệt':'Jev không duyệt',REJECT:'Jev từ chối',ERROR:'Jev lỗi'}[critic.choice]:'';
-      return '<tr><td class="mono">'+fullDate.format(at)+'</td><td><span class="cuty-review-action">'+esc(heading+direction)+'</span></td>'+
-        '<td>'+esc(decision.reason||'—')+(decision.invalidation?'<small>Mất hiệu lực khi '+esc(decision.invalidation)+'</small>':'')+'</td>'+
-        '<td><b>'+esc(cutyReviewResults[status]||status)+'</b>'+(verdict?'<small>'+esc(verdict)+(ok(critic.confidence)?' · '+cash(100*critic.confidence)+'%':'')+'</small>':'')+
-        (reason?'<small>'+esc(reason)+'</small>':'')+'</td></tr>';
-    }).join('');
-  }
+  const rows=$('cuty-backtest-rows'),html=data.reviews.map(renderCuTyReview).join('');
+  if(rows.innerHTML!==html)rows.innerHTML=html;
   $('cuty-log-page').textContent=data.page+'/'+data.pages;
   $('cuty-log-newer').disabled=data.page===1;
   $('cuty-log-older').disabled=data.page===data.pages;
@@ -433,12 +546,20 @@ function cutyBacktestError(message){
   if(el.textContent!==message)el.textContent=message;
   el.hidden=!message;
 }
-async function updateCuTyBacktest(page=cutyPage){
+async function updateCuTyBacktest(page=cutyPage,mode=cutyMode){
   if(view!=='backtest'||cutySubmitting)return;
-  cutyPage=page;
   const req=++cutyRequest;
+  const switching=mode!==cutyMode;
+  const query=new URLSearchParams({page});
+  if(mode)query.set('mode',mode);
+  if(switching){
+    cutyMode=mode;
+    cutyPage=1;
+    cutyBacktestError('');
+    $('cuty-backtest-form').hidden=true;
+  }
   try{
-    const data=await get('/api/cuty/backtest?page='+page);
+    const data=await get('/api/cuty/backtest?'+query);
     if(req!==cutyRequest)return;
     renderCuTyBacktest(data);
     if(cutyPollFailed){cutyPollFailed=false;cutyBacktestError('');}
@@ -449,6 +570,10 @@ async function updateCuTyBacktest(page=cutyPage){
     }
   }
 }
+$('cuty-modes').addEventListener('click',ev=>{
+  const mode=ev.target.closest('button')?.dataset.mode;
+  if(mode)void updateCuTyBacktest(1,mode);
+});
 $('cuty-log-newer').addEventListener('click',()=>void updateCuTyBacktest(cutyPage-1));
 $('cuty-log-older').addEventListener('click',()=>void updateCuTyBacktest(cutyPage+1));
 async function sendCuTyBacktest(action){
@@ -465,13 +590,14 @@ async function sendCuTyBacktest(action){
   cutyPollFailed=false;
   cutyBacktestError('');
   try{
-    const query=new URLSearchParams({action});
-    if(action==='stop')query.set('end',cutyBacktestEnd);
+    const query=new URLSearchParams({action,mode:cutyRun.mode||'latest'});
+    if(action!=='start')query.set('end',cutyRun.end);
     const response=await fetch('/api/cuty/backtest?'+query,{method:'POST',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Chưa thực hiện được thao tác backtest.');
     input.value='';
     if(data.status==='running')cutyStopToken=token;
+    cutyMode=data.mode||'latest';
     cutySubmitting=false;
     renderCuTyBacktest(data);
   }catch(error){button.disabled=false;cutyBacktestError(error.message);}
@@ -482,7 +608,8 @@ async function sendCuTyBacktest(action){
 }
 $('cuty-backtest-form').addEventListener('submit',ev=>{
   ev.preventDefault();
-  if(!$('run-cuty-backtest').hidden)void sendCuTyBacktest('start');
+  if(!ev.currentTarget.hidden&&!$('run-cuty-backtest').hidden)
+    void sendCuTyBacktest(cutyRun.status==='paused'&&!cutyRun.legacy?'resume':'start');
 });
 $('stop-cuty-backtest').addEventListener('click',()=>void sendCuTyBacktest('stop'));
 
